@@ -1,0 +1,364 @@
+"""Run the experiments behind the README and write their raw numbers to results/.
+
+    python scripts/experiments.py worlds --back 6 --flows 8
+
+Every finished world is appended to a file at once, and a run started again with the same command
+carries on where it stopped. Large arrays go to build/, which is not committed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from collections.abc import Sequence
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import Tensor
+
+from deus.exact import axes, taylor_green, whirl
+from deus.fluid import BOX, Film, Grid, carry, resample, stir
+from deus.forest import GaussianPosterior, GaussianPrior
+from deus.horizon import Outlook, blur_tensors, cutoff, shells
+from deus.lyndon import LinearHistory, ReverseDiffusion, Schedule, draw_worlds
+from deus.metrics import covered, distortion, ranks
+from deus.mixture import MixturePrior
+from deus.pictures import CANVAS, NAMES, batch
+from deus.prior import load_prior
+from deus.world import (
+    MACHINE_GRID,
+    Physics,
+    Stirring,
+    aged,
+    make_stirring,
+    make_worlds,
+    propagator,
+)
+
+BUILD, RESULTS = Path("build"), Path("results")
+PER_FLOW = 6
+POPULATION = 32
+MEMBERS = 19
+"""Worlds used for calibration: with 19, the span from lowest to highest is exactly a 90% band."""
+BANDS = {"90": 1, "80": 2, "50": 5}
+READER_SEED = 30_000_000
+DIFFUSIVITIES = (0.002, 0.004, 0.008, 0.016)
+NOISES = (0.5, 0.05, 0.005, 0.0005, 0.00005)
+
+
+def reader() -> MixturePrior:
+    """The judge of what a picture shows: a closed-form classifier, not the network under test."""
+    path = BUILD / "reader.pt"
+    if not path.exists():
+        BUILD.mkdir(exist_ok=True)
+        torch.save(vars(MixturePrior.fit(*batch(6000, READER_SEED), rank=40, slack=1e-3)), path)
+    return MixturePrior(**torch.load(path, weights_only=True))
+
+
+def history_matrix(flow: int, stirring: Stirring) -> Tensor:
+    physics = stirring.physics
+    path = BUILD / f"matrix-{flow}-{physics.duration:g}-{physics.diffusivity:g}.pt"
+    if not path.exists():
+        BUILD.mkdir(exist_ok=True)
+        torch.save(propagator(stirring.film, physics.diffusivity), path)
+    matrix: Tensor = torch.load(path, weights_only=True)
+    return matrix
+
+
+def blocks(pictures: Tensor) -> Tensor:
+    """Mean dye in each 4 x 4 square of the canvas, flattened."""
+    return torch.nn.functional.avg_pool2d(pictures[:, None], 4).flatten(1)
+
+
+def questions(prior: GaussianPrior) -> tuple[Tensor, Tensor]:
+    """Which squares to ask about, and the 20 main directions in which pictures differ.
+
+    Squares where pictures hardly ever hold dye are left out: any ensemble gets those right. The
+    choice depends on the prior alone, never on the world being judged.
+    """
+    spread = blocks(prior.factor.T.reshape(-1, CANVAS, CANVAS)).pow(2).sum(0).sqrt()
+    main = prior.factor[:, -20:]
+    return spread > 0.05, main / main.norm(dim=0)
+
+
+def judge(worlds: Tensor, truth: Tensor, prior: GaussianPrior, seed: int) -> dict[str, object]:
+    """Ranks of the truth among the worlds for local and global questions."""
+    asked, axes = questions(prior)
+    both = torch.cat((truth[None], worlds[:MEMBERS]))
+    # Half a percent of dither on truth and worlds alike: smaller differences do not count.
+    generator = torch.Generator().manual_seed(seed)
+    local = blocks(both)[:, asked]
+    local = local + 0.005 * torch.randn(local.shape, generator=generator)
+    overall = both.flatten(1) @ axes
+    out: dict[str, object] = {}
+    for name, values in (("squares", local), ("directions", overall)):
+        rank = ranks(values[1:], values[0])
+        out[f"{name}_ranks"] = torch.bincount(rank, minlength=MEMBERS + 1).tolist()
+        for band, tails in BANDS.items():
+            out[f"{name}_{band}"] = round(float(covered(rank, MEMBERS, tails).float().mean()), 4)
+    return out
+
+
+def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
+    physics = Physics(back, physics.diffusivity, physics.viscosity, physics.noise, physics.speed)
+    log = RESULTS / f"worlds-{back:g}.jsonl"
+    done = set()
+    if log.exists():
+        done = {(r["flow"], r["index"]) for r in map(json.loads, log.read_text().splitlines())}
+    prior, judge_kind = GaussianPrior.shipped(), reader()
+    variance = float(prior.factor.pow(2).sum()) / CANVAS**2
+    reverse = ReverseDiffusion(load_prior())
+    for flow in flows:
+        if all((flow, i) in done for i in range(PER_FLOW)):
+            continue
+        stirring = make_stirring(flow, physics)
+        matrix = history_matrix(flow, stirring)
+        kinds = [NAMES[(flow * PER_FLOW + i) % len(NAMES)] for i in range(PER_FLOW)]
+        worlds = make_worlds(kinds, 1000 + flow, stirring)
+        frames = torch.stack([w.frame for w in worlds])
+        mismatch = torch.stack([w.truth for w in worlds]).flatten(1) @ matrix.T
+        mismatch = mismatch - torch.stack([w.final for w in worlds]).flatten(1)
+        seen = matrix @ prior.pictures().flatten(1).T
+        forest = GaussianPosterior(prior, seen, physics.noise).mean(frames)
+        undone = carry(
+            resample(frames, MACHINE_GRID), stirring.film.reversed(), -physics.diffusivity
+        )
+        naive = resample(undone, CANVAS)
+        history = LinearHistory(matrix, physics.noise)
+        for i, world in enumerate(worlds):
+            if (flow, i) in done:
+                continue
+            generator = torch.Generator().manual_seed(100_000 + 100 * flow + i)
+            drawn = draw_worlds(history, world.frame, POPULATION, reverse, generator)
+            named = judge_kind.classify(torch.cat((drawn, forest[i : i + 1], world.truth[None])))
+            truth_kind = NAMES.index(world.name)
+            row = {
+                "flow": flow,
+                "index": i,
+                "kind": world.name,
+                "solver_mismatch": float(mismatch[i].pow(2).mean().sqrt()),
+                "naive": float(distortion(naive[i].double(), world.truth.double(), variance)),
+                "forest": float(distortion(forest[i], world.truth, variance)),
+                "one_world": float(distortion(drawn, world.truth, variance).mean()),
+                "mean_of_worlds": float(distortion(drawn.mean(0), world.truth, variance)),
+                "spread": float(distortion(drawn, drawn.mean(0), variance).mean()),
+                "worlds_right_kind": float((named[:POPULATION] == truth_kind).float().mean()),
+                "forest_right_kind": bool(named[POPULATION] == truth_kind),
+                "truth_right_kind": bool(named[-1] == truth_kind),
+                "kinds": torch.bincount(named[:POPULATION], minlength=len(NAMES)).tolist(),
+                **judge(drawn, world.truth, prior, 200_000 + 100 * flow + i),
+            }
+            arrays = BUILD / f"worlds-{back:g}"
+            arrays.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(
+                arrays / f"{flow}-{i}.npz",
+                truth=world.truth.half(),
+                frame=world.frame.half(),
+                forest=forest[i].half(),
+                worlds=drawn.half(),
+            )
+            RESULTS.mkdir(exist_ok=True)
+            with log.open("a") as f:
+                f.write(json.dumps(row) + "\n")
+            print(
+                f"back {back:g} flow {flow} {world.name:7s} forest {row['forest']:.3f} "
+                f"one {row['one_world']:.3f} mean {row['mean_of_worlds']:.3f} "
+                f"right {row['worlds_right_kind']:.2f} squares90 {row['squares_90']:.2f}",
+                flush=True,
+            )
+
+
+def run_horizon(flows: Sequence[int], diffusivities: Sequence[float], back: float) -> None:
+    """Exact and predicted recovery of every ripple, against time, diffusivity and noise."""
+    log = RESULTS / "horizon.jsonl"
+    done = set()
+    if log.exists():
+        rows = map(json.loads, log.read_text().splitlines())
+        done = {(r["flow"], r["diffusivity"]) for r in rows}
+    prior = GaussianPrior.shipped()
+    outlook = Outlook.of(prior)
+    before = shells(prior.pictures()[1:])
+    for flow in flows:
+        stirring = make_stirring(flow, Physics(duration=back))
+        per_unit = round(stirring.film.steps / back)
+        blur = blur_tensors(stirring.film)[per_unit - 1 :: per_unit]
+        for diffusivity in diffusivities:
+            if (flow, diffusivity) in done:
+                continue
+            seen = aged(prior.pictures(), stirring.film, diffusivity, per_unit)
+            lines = []
+            for time, (frames, tensor) in enumerate(zip(seen, blur, strict=True), start=1):
+                for noise in NOISES:
+                    doubt = GaussianPosterior(prior, frames.flatten(1).T, noise).doubt()
+                    exact = 1 - shells(doubt) / before
+                    predicted = outlook.recovered(tensor, diffusivity, noise)
+                    row = {
+                        "flow": flow,
+                        "diffusivity": diffusivity,
+                        "noise": noise,
+                        "back": time,
+                        "recovered": round(float(1 - shells(doubt).sum() / before.sum()), 4),
+                        "cutoff": round(cutoff(exact), 3),
+                        "cutoff_predicted": round(cutoff(predicted), 3),
+                    }
+                    if noise == Physics().noise:
+                        row["exact"] = [round(v, 4) for v in exact.tolist()]
+                        row["predicted"] = [round(v, 4) for v in predicted.tolist()]
+                    lines.append(json.dumps(row) + "\n")
+            with log.open("a") as f:
+                f.writelines(lines)
+            print(f"flow {flow} diffusivity {diffusivity:g} done", flush=True)
+
+
+def run_solver() -> None:
+    """Errors against exact solutions, the adjoint identity and the fading of plain ripples."""
+    wind, duration, viscosity = (0.7, 0.3), 2.0, 0.02
+    double = torch.float64
+
+    def vortex_error(steps: int, breeze: tuple[float, float]) -> float:
+        film = stir(taylor_green(32, 0, viscosity, breeze), viscosity, duration, steps, breeze)
+        grid = Grid(32, double)
+        end = grid.inverse(grid.curl(film.frames[-1]))
+        return float((end - taylor_green(32, duration, viscosity, breeze)).abs().max())
+
+    def whirl_error(n: int, steps: int) -> float:
+        film, before, after = whirl(n, steps, duration)
+        return float((carry(before, film, 0.0) - after).abs().max())
+
+    x, y = axes(32)
+    still = Film(torch.zeros(11, 2, 32, 32, dtype=double), 1.5)
+    mode = torch.cos(3 * x + 2 * y)
+    diffusion = float((carry(mode, still, 0.05) - math.exp(-0.05 * 13 * 1.5) * mode).abs().max())
+    fine = make_stirring(0, Physics()).film
+    film = Film(fine.frames.double(), fine.duration)
+    generator = torch.Generator().manual_seed(0)
+    a, b = torch.randn(2, film.n, film.n, generator=generator, dtype=double)
+    there = float((carry(a, film, 8e-3) * b).sum())
+    back = float((a * carry(b, film.reversed(), 8e-3)).sum())
+    report = {
+        "still_vortex_error": vortex_error(4, (0.0, 0.0)),
+        "moving_vortex_error": {n: vortex_error(n, wind) for n in (4, 8, 16, 32)},
+        "single_mode_diffusion_error": diffusion,
+        "turning_dye_error_by_steps": {n: whirl_error(96, n) for n in (40, 80)},
+        "turning_dye_error_by_grid": {n: whirl_error(n, 160) for n in (24, 36, 48, 64)},
+        "adjoint_mismatch": abs(there - back) / float(a.norm() * b.norm()),
+    }
+    (RESULTS / "solver.json").write_text(json.dumps(report, indent=1) + "\n")
+    print(json.dumps(report, indent=1))
+
+
+def run_ripples(flows: Sequence[int]) -> None:
+    """Fade plain ripples through the solver and through the trajectories, with no prior at all."""
+    shells_asked, directions = (1, 2, 3, 4, 6, 8, 10, 12, 16), 12
+    generator = torch.Generator().manual_seed(0)
+    waves = []
+    for k in shells_asked:
+        for angle in torch.rand(directions, generator=generator) * math.pi:
+            waves.append((round(k * math.cos(angle)), round(k * math.sin(angle))))
+    axis = torch.arange(CANVAS) * BOX / CANVAS
+    x, y = torch.meshgrid(axis, axis, indexing="ij")
+    ripples = torch.stack([math.sqrt(2) * torch.cos(a * x + b * y + 1) for a, b in waves])
+    vectors = torch.tensor(waves, dtype=torch.float32)
+    diffusivity, rows = Physics().diffusivity, []
+    for flow in flows:
+        stirring = make_stirring(flow, Physics())
+        per_unit = round(stirring.film.steps / stirring.film.duration)
+        blur = blur_tensors(stirring.film)[per_unit - 1 :: per_unit]
+        seen = aged(ripples, stirring.film, diffusivity, per_unit)
+        for back, (frames, tensor) in enumerate(zip(seen, blur, strict=True), start=1):
+            exponent = torch.einsum("wi,pij,wj->wp", vectors, tensor, vectors)
+            predicted = torch.exp(-2 * diffusivity * exponent).mean(1).reshape(-1, directions)
+            solved = frames.pow(2).mean((1, 2)).reshape(-1, directions)
+            for i, k in enumerate(shells_asked):
+                rows.append(
+                    {
+                        "flow": flow,
+                        "back": back,
+                        "wavenumber": k,
+                        "solver": float(solved[i].mean()),
+                        "trajectories": float(predicted[i].mean()),
+                    }
+                )
+    (RESULTS / "ripples.json").write_text(json.dumps(rows, indent=0) + "\n")
+    print(f"{len(rows)} fading measurements over {len(flows)} flows")
+
+
+def run_sampler(flows: Sequence[int], back: float) -> None:
+    """Lyndon with a prior whose posterior is known exactly, on real stirring."""
+    log = RESULTS / "sampler.jsonl"
+    done = set()
+    if log.exists():
+        rows = map(json.loads, log.read_text().splitlines())
+        done = {(r["flow"], r["index"], r["back"]) for r in rows}
+    prior = MixturePrior.fit(*batch(6000, READER_SEED), rank=40, slack=1e-4)
+    physics = Physics(duration=back)
+    for flow in flows:
+        if all((flow, i, back) in done for i in range(PER_FLOW)):
+            continue
+        history = LinearHistory(history_matrix(flow, make_stirring(flow, physics)), physics.noise)
+        generator = torch.Generator().manual_seed(300_000 + flow)
+        pictures = prior.sample(PER_FLOW, generator)[0]
+        for i, truth in enumerate(pictures):
+            clean = history._back.T @ (truth.flatten() @ history.basis)
+            noise = physics.noise * torch.randn(CANVAS, CANVAS, generator=generator)
+            frame = clean.reshape(CANVAS, CANVAS) + noise
+            exact = prior.posterior(history, frame)
+            ideal, _ = exact.sample(400, generator)
+            row = {
+                "flow": flow,
+                "index": i,
+                "back": back,
+                "best_odds": float(exact.weights.max()),
+                "exact_spread": float((ideal - exact.mean()).pow(2).mean()),
+            }
+            for name, resample_worlds in (("weighted", True), ("unweighted", False)):
+                worlds = draw_worlds(
+                    history,
+                    frame,
+                    POPULATION,
+                    ReverseDiffusion(prior),
+                    generator,
+                    Schedule(resample=resample_worlds),
+                )
+                seen = torch.bincount(prior.classify(worlds), minlength=len(NAMES)) / POPULATION
+                row[f"{name}_odds_error"] = float((seen - exact.weights).abs().sum() / 2)
+                row[f"{name}_spread"] = float((worlds - exact.mean()).pow(2).mean())
+                row[f"{name}_mean_error"] = float((worlds.mean(0) - exact.mean()).pow(2).mean())
+            with log.open("a") as f:
+                f.write(json.dumps(row) + "\n")
+            print({k: round(v, 5) for k, v in row.items()}, flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    worlds = commands.add_parser("worlds", help="every machine on many random worlds")
+    worlds.add_argument("--back", type=float, default=6.0)
+    worlds.add_argument("--flows", type=int, default=8)
+    horizon = commands.add_parser("horizon", help="what survives, against time and noise")
+    horizon.add_argument("--back", type=float, default=10.0)
+    horizon.add_argument("--flows", type=int, default=3)
+    commands.add_parser("solver", help="the solver against exact solutions")
+    ripples = commands.add_parser("ripples", help="the fading law against the solver")
+    ripples.add_argument("--flows", type=int, default=3)
+    sampler = commands.add_parser("sampler", help="Lyndon against an exact posterior")
+    sampler.add_argument("--back", type=float, default=6.0)
+    sampler.add_argument("--flows", type=int, default=4)
+    args = parser.parse_args()
+    torch.set_grad_enabled(False)
+    if args.command == "worlds":
+        run_worlds(args.back, range(args.flows), Physics())
+    elif args.command == "horizon":
+        run_horizon(range(args.flows), DIFFUSIVITIES, args.back)
+    elif args.command == "solver":
+        run_solver()
+    elif args.command == "ripples":
+        run_ripples(range(args.flows))
+    elif args.command == "sampler":
+        run_sampler(range(args.flows), args.back)
+
+
+if __name__ == "__main__":
+    main()

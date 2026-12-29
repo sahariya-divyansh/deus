@@ -14,7 +14,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from deus.fluid import Film, Grid, carry, resample, stir
+from deus.fluid import Film, Grid, carry, carry_steps, resample, stir
 from deus.pictures import CANVAS, draw, paint
 
 DATA_GRID = 144
@@ -32,9 +32,9 @@ class Physics:
     """Everything the machines are told about the fluid, apart from how it was stirred."""
 
     duration: float = 6.0
-    diffusivity: float = 4e-3
+    diffusivity: float = 8e-3
     viscosity: float = 2e-3
-    noise: float = 0.02
+    noise: float = 0.05
     speed: float = 0.5
 
     def __post_init__(self) -> None:
@@ -104,6 +104,17 @@ def make_worlds(names: list[str], seed: int, stirring: Stirring) -> list[World]:
     return [World(*row) for row in zip(names, truth, final, frame, strict=True)]
 
 
+def aged(pictures: Tensor, film: Film, diffusivity: float, every: int, chunk: int = 16) -> Tensor:
+    """Canvas pictures as the sensor sees them, once every ``every`` steps: (times, b, m, m)."""
+    seen = []
+    for i in range(0, len(pictures), chunk):
+        run = carry_steps(resample(pictures[i : i + chunk], film.n), film, diffusivity)
+        seen.append(
+            torch.stack([resample(x, CANVAS) for j, x in enumerate(run, 1) if not j % every])
+        )
+    return torch.cat(seen, dim=1)
+
+
 def propagator(film: Film, diffusivity: float, chunk: int = 12) -> Tensor:
     """The whole history as one matrix: canvas pixels in, sensor pixels out.
 
@@ -111,9 +122,5 @@ def propagator(film: Film, diffusivity: float, chunk: int = 12) -> Tensor:
     is to say about it. The canvas is small enough for that to beat iterating with the adjoint.
     """
     size = CANVAS * CANVAS
-    columns = torch.empty(size, size)
     basis = torch.eye(size).reshape(size, CANVAS, CANVAS)
-    for i in range(0, size, chunk):
-        out = carry(resample(basis[i : i + chunk], film.n), film, diffusivity)
-        columns[i : i + chunk] = resample(out, CANVAS).reshape(-1, size)
-    return columns.T.contiguous()
+    return aged(basis, film, diffusivity, film.steps, chunk)[0].flatten(1).T.contiguous()

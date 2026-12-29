@@ -1,0 +1,143 @@
+"""How far back can anyone see?
+
+Ride along with the fluid and advection disappears. In coordinates a that label each parcel by where
+it started, the dye only diffuses, with a tensor set by the deformation gradient F = dX/da:
+
+    d(theta)/dt = kappa div( F^-1 F^-T grad theta )
+
+A ripple exp(i k.a) in the picture therefore fades by exp(-kappa k.M(a).k), with
+M(a) = integral of F^-1 F^-T over the run. Unmixing the parcels costs nothing when the flow is
+known; the blur 2 kappa M is what is really lost. Everything here follows from trajectories alone
+and never calls the dye solver, so comparing the two is a real test.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+from dataclasses import dataclass
+
+import torch
+from torch import Tensor
+
+from deus.fluid import BOX, Film, Grid, resample
+from deus.forest import GaussianPrior
+from deus.pictures import CANVAS
+
+FINE = 144
+"""Grid on which velocities are interpolated linearly."""
+
+
+def _at(field: Tensor, points: Tensor) -> Tensor:
+    """Periodic bilinear interpolation of (c, n, n) at (p, 2) positions, as (p, c)."""
+    n = field.shape[-1]
+    place = points / BOX * n
+    corner = place.floor()
+    t = place - corner
+    i, j = (corner.long() % n).unbind(-1)
+    i1, j1 = (i + 1) % n, (j + 1) % n
+    s, r = t.unbind(-1)
+    top = field[:, i, j] * (1 - r) + field[:, i, j1] * r
+    bottom = field[:, i1, j] * (1 - r) + field[:, i1, j1] * r
+    return (top * (1 - s) + bottom * s).T
+
+
+def _flow(frame: Tensor) -> Tensor:
+    """Velocity and its gradient (u, v, du/dx, du/dy, dv/dx, dv/dy) on the fine grid."""
+    grid = Grid(int(frame.shape[-1]), frame.dtype)
+    spectrum = grid.forward(frame)
+    dx = grid.inverse(1j * grid.kx * spectrum)
+    dy = grid.inverse(1j * grid.ky * spectrum * grid.resolved)
+    return resample(torch.stack((frame[0], frame[1], dx[0], dy[0], dx[1], dy[1])), FINE)
+
+
+def blur_tensors(film: Film, side: int = CANVAS) -> Tensor:
+    """M(a) after every step, shape (steps, side * side, 2, 2), for a square grid of parcels."""
+    axis = torch.arange(side, dtype=film.frames.dtype) * BOX / side
+    points = torch.stack(torch.meshgrid(axis, axis, indexing="ij"), dim=-1).reshape(-1, 2)
+    stretch = torch.eye(2, dtype=points.dtype).repeat(len(points), 1, 1)
+    blur = torch.zeros_like(stretch)
+
+    def slope(flow: Tensor, x: Tensor, f: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+        values = _at(flow, x)
+        inverse = torch.linalg.inv(f)
+        return values[:, :2], values[:, 2:].reshape(-1, 2, 2) @ f, inverse @ inverse.mT
+
+    h = film.duration / film.steps
+    history = []
+    end = _flow(film.frames[0])
+    for i in range(film.steps):
+        start, middle, end = end, _flow(film.frames[2 * i + 1]), _flow(film.frames[2 * i + 2])
+        a = slope(start, points, stretch)
+        b = slope(middle, points + h / 2 * a[0], stretch + h / 2 * a[1])
+        c = slope(middle, points + h / 2 * b[0], stretch + h / 2 * b[1])
+        d = slope(end, points + h * c[0], stretch + h * c[1])
+        points, stretch, blur = (
+            now + h / 6 * (a[j] + 2 * b[j] + 2 * c[j] + d[j])
+            for j, now in enumerate((points, stretch, blur))
+        )
+        history.append(blur)
+    return torch.stack(history)
+
+
+def shells(pictures: Tensor) -> Tensor:
+    """Total power of a stack of canvas pictures in each integer wavenumber shell."""
+    grid = Grid(CANVAS, pictures.dtype)
+    power = grid.forward(pictures).abs() ** 2 / CANVAS**2
+    power = power.sum(0) * torch.where((grid.ky > 0) & (grid.ky < CANVAS / 2), 2.0, 1.0)
+    shell = grid.k2.sqrt().round().long()
+    total = torch.zeros(CANVAS // 2, dtype=pictures.dtype)
+    keep = shell < len(total)
+    return total.index_add(0, shell[keep], power[keep])
+
+
+def modes_per_shell() -> Tensor:
+    """Number of Fourier modes in each shell of the canvas."""
+    grid = Grid(CANVAS)
+    weight = torch.where((grid.ky > 0) & (grid.ky < CANVAS / 2), 2.0, 1.0).expand_as(grid.k2)
+    shell = grid.k2.sqrt().round().long()
+    total = torch.zeros(CANVAS // 2)
+    keep = shell < len(total)
+    return total.index_add(0, shell[keep], weight[keep])
+
+
+@dataclass(frozen=True)
+class Outlook:
+    """What a Gaussian observer can hope to recover of each ripple in the picture."""
+
+    power: Tensor
+    """Expected power per mode in each shell, in units where sensor noise has noise**2 per mode."""
+    place: Tensor
+    """How much of the variance of pictures sits at each canvas pixel, with mean one."""
+
+    @classmethod
+    def of(cls, prior: GaussianPrior) -> Outlook:
+        variance = prior.factor.pow(2).sum(1)
+        return cls(
+            shells(prior.pictures()[1:]) / modes_per_shell(), (variance / variance.mean()).float()
+        )
+
+    def recovered(self, blur: Tensor, diffusivity: float, noise: float) -> Tensor:
+        """Predicted share of variance recovered in each shell, from the blur tensors M(a).
+
+        At every parcel this is a Wiener filter: signal power faded by the blur against noise.
+        """
+        angles = torch.arange(16) * math.pi / 16
+        across = torch.stack((angles.cos(), angles.sin()), dim=-1)
+        strain = torch.einsum("di,pij,dj->pd", across, blur.float(), across)
+        k = torch.arange(len(self.power), dtype=torch.float32)
+        faded = torch.exp(-2 * diffusivity * k[:, None, None] ** 2 * strain)
+        signal = self.power[:, None, None] * self.place[None, :, None] * faded
+        gain = signal / (signal + noise**2)
+        return (gain * self.place[None, :, None]).mean(dim=(1, 2))
+
+
+def cutoff(recovered: Tensor, level: float = 0.5) -> float:
+    """The wavenumber at which the recovered share first falls through ``level``."""
+    values = recovered[1:].tolist()
+    if values[0] < level:
+        return 1.0
+    for k, (here, there) in enumerate(itertools.pairwise(values), start=1):
+        if there < level <= here:
+            return k + (here - level) / (here - there)
+    return float(len(values))

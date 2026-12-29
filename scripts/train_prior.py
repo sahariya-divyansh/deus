@@ -19,7 +19,7 @@ from pathlib import Path
 import torch
 
 from deus.pictures import batch
-from deus.prior import PictureDenoiser, denoising_loss
+from deus.prior import PictureDenoiser, denoising_loss, has_bfloat16_units
 
 STREAM = 10_000_000
 """Training pictures use seeds from here up. Test worlds use seeds below one million."""
@@ -52,10 +52,7 @@ def main() -> None:
         average.load_state_dict(saved["average"])
         optimiser.load_state_dict(saved["optimiser"])
         start, seconds, history = saved["step"], saved["seconds"], saved["history"]
-    # Half precision roughly halves the time on processors with AMX and is skipped elsewhere.
-    half = bool(
-        getattr(torch.backends.cpu, "get_cpu_capability", lambda: "")().startswith("AVX512")
-    )
+    model.coarse = has_bfloat16_units()
 
     clock, running = time.perf_counter(), 0.0
     for step in range(start, args.steps):
@@ -65,8 +62,7 @@ def main() -> None:
         noise = torch.randn(clean.shape, generator=generator)
         for group in optimiser.param_groups:
             group["lr"] = learning_rate(step, args.steps, 2e-3)
-        with torch.autocast("cpu", torch.bfloat16, enabled=half):
-            loss = denoising_loss(model, clean, sigma, noise)
+        loss = denoising_loss(model, clean, sigma, noise)
         optimiser.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -100,7 +96,7 @@ def main() -> None:
         "pictures_seen": args.steps * args.pictures,
         "parameters": sum(p.numel() for p in model.parameters()),
         "threads": args.threads,
-        "bfloat16": half,
+        "bfloat16": model.coarse,
         "history": history,
     }
     args.log.parent.mkdir(parents=True, exist_ok=True)

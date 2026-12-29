@@ -39,19 +39,28 @@ class GaussianPrior:
             state = torch.load(path, map_location="cpu", weights_only=True)
         return cls(state["mean"].float(), state["factor"].float())
 
+    def pictures(self) -> Tensor:
+        """The mean and the factor columns as a stack of pictures."""
+        flat = torch.cat((self.mean[:, None], self.factor), dim=1)
+        return flat.T.reshape(-1, CANVAS, CANVAS)
+
     def sample(self, count: int, generator: torch.Generator) -> Tensor:
         weights = torch.randn(count, self.factor.shape[1], generator=generator)
         return (self.mean + weights @ self.factor.T).reshape(count, CANVAS, CANVAS)
 
 
 class GaussianPosterior:
-    """Everything a Gaussian prior and a linear history say about the past."""
+    """Everything a Gaussian prior and a linear history say about the past.
 
-    def __init__(self, prior: GaussianPrior, matrix: Tensor, noise: float) -> None:
+    ``seen`` holds the prior's mean and then its factor columns after the history has acted on them,
+    one flat frame per column. That is all Forest needs to know about the fluid.
+    """
+
+    def __init__(self, prior: GaussianPrior, seen: Tensor, noise: float) -> None:
         self.prior = prior
-        seen = (matrix @ prior.factor).double()
+        self._offset = seen[:, 0]
+        seen = seen[:, 1:].double()
         self._gain = seen.T / noise**2
-        self._offset = matrix @ prior.mean
         precision = torch.eye(seen.shape[1], dtype=torch.float64) + self._gain @ seen
         self._cholesky = torch.linalg.cholesky(precision)
 
@@ -64,12 +73,15 @@ class GaussianPosterior:
         flat = self.prior.mean + (self.prior.factor @ self._weights(frames).float()).T
         return flat.reshape(-1, CANVAS, CANVAS)
 
-    def covariance(self) -> Tensor:
-        """Posterior covariance of the flat picture. It does not depend on the frame."""
+    def doubt(self) -> Tensor:
+        """Pictures whose outer products sum to the posterior covariance.
+
+        They do not depend on the frame: a linear-Gaussian machine knows how blind it is in advance.
+        """
         root = torch.linalg.solve_triangular(
             self._cholesky, self.prior.factor.double().T, upper=False
         )
-        return root.T @ root
+        return root.float().reshape(-1, CANVAS, CANVAS)
 
     def sample(self, frame: Tensor, count: int, generator: torch.Generator) -> Tensor:
         """Exact posterior draws for one frame (m, m)."""
