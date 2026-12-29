@@ -10,7 +10,7 @@ from torch import Tensor
 
 from deus.fluid import carry, resample
 from deus.forest import GaussianPosterior, GaussianPrior
-from deus.lyndon import LinearHistory, ReverseDiffusion, draw_worlds
+from deus.lyndon import LinearHistory, draw_worlds
 from deus.pictures import CANVAS
 from deus.prior import load_prior
 from deus.world import (
@@ -77,7 +77,7 @@ def look_back(
         LinearHistory(matrix, physics.noise),
         world.frame,
         count,
-        ReverseDiffusion(load_prior()),
+        load_prior(),
         torch.Generator().manual_seed(2000 + seed),
     )
     return Hindsight(
