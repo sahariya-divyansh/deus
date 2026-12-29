@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "deus"
+version = "0.1.0"
+description = "Take the last frame of a stirred fluid and reconstruct what was drawn in it before it was mixed."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Divyansh Sahariya" }]
+dependencies = ["numpy>=1.26", "torch>=2.4", "matplotlib>=3.8", "pillow>=10"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "hypothesis>=6.100", "ruff>=0.9", "mypy>=1.13"]
+
+[project.scripts]
+deus = "deus.cli:main"
+
+[project.urls]
+Repository = "https://github.com/sahariya-divyansh/deus"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/deus"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RUF", "NPY", "PT", "RET"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+# Tensor arithmetic is annotated as Any in torch, which would flag every numerical function.
+warn_return_any = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
