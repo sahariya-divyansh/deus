@@ -2,45 +2,40 @@
 
 Draws whole pictures from the posterior p(x | y) for y = A x + noise, given any denoiser as prior.
 
-The core is a Gibbs sampler on the picture x and a noisy copy z = x + rho n (the split Gibbs sampler
-of Vono et al., 2019, with a diffusion model as its prior step). It alternates between
+Everything happens on a pair: the picture x and a noisy copy z = x + rho n. Given z, the picture is
+a denoising problem at level rho, which a reverse diffusion solves. Given x and the data, z is
+Gaussian and easy in the singular basis of A. (This is the split Gibbs sampler of Vono et al., 2019,
+with a diffusion model as its prior step.)
 
-    z | x, y    Gaussian, exact in the singular basis of A
-    x | z       "denoise a picture with noise level rho", which is a reverse diffusion from rho to 0
+The usual version blurs the data by an extra rho and is only right as rho -> 0. That bias is
+avoidable. The sensor noise is itself a sum of two parts, sigma^2 I = rho^2 A A^T + (the rest),
+whenever rho s <= sigma for every singular value s of A. Charging the first part to z leaves exactly
+p(x | y) as the marginal of x. Stirring never amplifies dye, so s <= 1 and rho < sigma is allowed.
 
-The usual version of this scheme blurs the data by an extra rho and is only right as rho -> 0. That
-bias is avoidable. The sensor noise is itself a sum of two parts, sigma^2 I = rho^2 A A^T + (the
-rest), whenever rho s <= sigma for every singular value s of A. Charging the first part to z leaves
-exactly p(x | y) as the marginal of x, with no small parameter. Stirring never amplifies dye, so
-s <= 1 and rho = sigma is always allowed.
+Working at rho near sigma from the start would leave every chain stuck in the first past it finds.
+So rho comes down from a large value in small steps, and three things happen at each level.
 
-Starting there would leave every chain stuck in the first pasts it finds, so rho comes down from a
-large value. On the way, directions with rho s > sigma are blurred, and a chain can commit to a past
-that the sharp data would have ruled out. The population of chains is therefore treated as a
-sequential Monte Carlo sampler (Del Moral et al., 2006): each world carries a weight, the likelihood
-ratio between successive noise levels, and when the weights grow uneven the unlikely worlds are
-replaced by copies of likely ones, which then drift apart again.
+1. A Gibbs step draws z. Directions with rho s > sigma have to be blurred for now.
+2. Underdamped Langevin dynamics moves z through what the sensor cannot see. The marginal of z is
+   known up to a constant and the denoiser supplies its gradient, so this is cheap, and coasting
+   covers ground that a random walk of small steps would take far longer to cover.
+3. A reverse diffusion draws x, and x is weighed by how well it explains the data as the blur comes
+   off. A chain can commit to a past that the sharp data would have ruled out; when the weights grow
+   uneven, such worlds are replaced by copies of likelier ones. This is a sequential Monte Carlo
+   sampler (Del Moral et al., 2006), and the Langevin moves are what make the copies differ again.
 """
 
 from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
 
 import torch
 from torch import Tensor
 
 from deus.pictures import CANVAS
 from deus.prior import Denoiser
-
-
-class PriorStep(Protocol):
-    """Draws x given z = x + rho n."""
-
-    def __call__(self, noisy: Tensor, rho: float, generator: torch.Generator) -> Tensor: ...
 
 
 @dataclass(frozen=True)
@@ -81,17 +76,26 @@ class ReverseDiffusion:
 
 @dataclass(frozen=True)
 class Schedule:
-    """Noise levels of the sweeps: a geometric descent, then ``settle`` exact ones."""
+    """How rho comes down, and how much each level moves the worlds."""
 
     start: float = 4.0
     sweeps: int = 20
-    settle: int = 6
+    roam: int = 6
+    """Langevin steps per level."""
+    roam_below: float = 1.0
+    """Above this level a Gibbs step already forgets the past."""
     resample: bool = True
     """Weigh the worlds on the way down. Turning this off shows what the weights are for."""
 
     def levels(self, noise: float) -> list[float]:
-        ratio = (noise / self.start) ** (1 / self.sweeps)
-        return [self.start * ratio**i for i in range(self.sweeps)] + [noise] * self.settle
+        """Noise levels from ``start`` down to the largest one that leaves the data unblurred."""
+        end = noise / math.sqrt(SLACK)
+        ratio = (end / self.start) ** (1 / self.sweeps)
+        return [self.start * ratio**i for i in range(self.sweeps)] + [end]
+
+
+SLACK = 1.25
+"""Blurred directions get a quarter more noise than they need, so that z keeps some freedom."""
 
 
 class LinearHistory:
@@ -112,7 +116,7 @@ class LinearHistory:
 
     def _blurred(self, rho: float) -> Tensor:
         """Effective noise variance of each data direction at level rho."""
-        return (rho**2 * self.power).clamp(min=self.noise**2)
+        return (SLACK * rho**2 * self.power).clamp(min=self.noise**2)
 
     def noisy_copy(
         self, pictures: Tensor, data: Tensor, rho: float, generator: torch.Generator
@@ -140,14 +144,57 @@ def _survivors(weights: Tensor, generator: torch.Generator) -> Tensor:
     return chosen[torch.randperm(count, generator=generator)]
 
 
+def _roam(
+    history: LinearHistory,
+    data: Tensor,
+    noisy: Tensor,
+    rho: float,
+    denoiser: Denoiser,
+    steps: int,
+    generator: torch.Generator,
+) -> Tensor:
+    """Underdamped Langevin dynamics on the marginal of z at level rho.
+
+    Its log density is log p_rho(z) plus a Gaussian in the data that z leaves unexplained, and the
+    gradient of log p_rho is (denoiser(z) - z) / rho^2. Rescaling each singular direction by its
+    stiffness gives the fastest motion unit frequency; the BAOAB splitting of Leimkuhler and
+    Matthews (2013) is then accurate at a step of one. The friction suits directions several times
+    looser than rho, which is what the unseen parts of a picture are.
+    """
+    step, friction = 1.0, 0.15
+    rest = history._blurred(rho) - rho**2 * history.power
+    scale = (1 / rho**2 + history.power / rest).sqrt()
+    level = torch.full((len(noisy),), rho)
+
+    def pictures(q: Tensor) -> Tensor:
+        return (q / scale @ history.basis.T).reshape(-1, CANVAS, CANVAS)
+
+    def force(q: Tensor) -> Tensor:
+        z = pictures(q)
+        prior = (denoiser(z, level) - z).flatten(1) @ history.basis / rho**2
+        return (prior + (data - history.power * q / scale) / rest) / scale
+
+    q = noisy.flatten(1) @ history.basis * scale
+    v = torch.randn(q.shape, generator=generator)
+    keep = math.exp(-friction * step)
+    pull = force(q)
+    for _ in range(steps):
+        v = v + step / 2 * pull
+        q = q + step / 2 * v
+        v = keep * v + math.sqrt(1 - keep**2) * torch.randn(q.shape, generator=generator)
+        q = q + step / 2 * v
+        pull = force(q)
+        v = v + step / 2 * pull
+    return pictures(q)
+
+
 def draw_worlds(
     history: LinearHistory,
     frame: Tensor,
     count: int,
-    prior: PriorStep,
+    denoiser: Denoiser,
     generator: torch.Generator,
     schedule: Schedule | None = None,
-    progress: Callable[[float], None] | None = None,
 ) -> Tensor:
     """Draw ``count`` pasts (count, m, m) that could have led to the frame.
 
@@ -155,17 +202,19 @@ def draw_worlds(
     """
     schedule = schedule or Schedule()
     levels = schedule.levels(history.noise)
+    denoise = ReverseDiffusion(denoiser)
     data = history.data(frame)
     x = torch.zeros(count, CANVAS, CANVAS)
     log_weights = torch.zeros(count)
-    for i, (rho, lower) in enumerate(itertools.pairwise([*levels, levels[-1]])):
-        x = prior(history.noisy_copy(x, data, rho, generator), rho, generator)
+    for rho, lower in itertools.pairwise([*levels, levels[-1]]):
+        z = history.noisy_copy(x, data, rho, generator)
+        if schedule.roam and rho < schedule.roam_below:
+            z = _roam(history, data, z, rho, denoiser, schedule.roam, generator)
+        x = denoise(z, rho, generator)
         if schedule.resample and lower < rho:
             log_weights = log_weights + history.evidence_gain(x, data, rho, lower)
             weights = torch.softmax(log_weights, dim=0)
             if 1 / weights.pow(2).sum() < count / 2 or lower == levels[-1]:
                 x = x[_survivors(weights, generator)]
                 log_weights = torch.zeros(count)
-        if progress is not None:
-            progress((i + 1) / len(levels))
     return x

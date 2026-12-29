@@ -84,8 +84,9 @@ def test_draws_are_as_varied_as_the_exact_posterior(history: LinearHistory) -> N
     assert 0.8 < ours / theirs < 1.2
 
 
-def test_schedule_comes_down_to_the_sensor_noise() -> None:
+def test_schedule_ends_where_the_data_are_unblurred(history: LinearHistory) -> None:
     levels = Schedule(start=4.0, sweeps=5).levels(NOISE)
     assert len(levels) == 6
-    assert (levels[0], levels[-1]) == (4.0, NOISE)
     assert sorted(levels, reverse=True) == levels
+    assert torch.all(history._blurred(levels[-1]) <= NOISE**2 * (1 + 1e-6))
+    assert torch.any(history._blurred(levels[-2]) > NOISE**2 * 1.01)
