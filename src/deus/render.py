@@ -76,6 +76,20 @@ def worlds_sheet(sight: Hindsight, size: int = 192, across: int = 5) -> Image.Im
     return sheet(rows)
 
 
+def lineup(sight: Hindsight, size: int = 176) -> Image.Image:
+    """Everything on one line: the frame, each machine's answer and what really happened."""
+    worlds = [(f"Lyndon, world {i + 1}", "", tile(sight.worlds[i], size)) for i in range(3)]
+    row = [
+        ("the last frame", "all that is left", tile(sight.world.frame, size, top=0.6)),
+        ("naive reversal", "time runs backwards", tile(sight.naive, size)),
+        ("Forest", "one past, the linear mean", tile(sight.forest, size)),
+        *worlds,
+        ("disagreement", "this may not be our past", tile(sight.disagreement, size, 0.5, DOUBT)),
+        ("what happened", "no machine sees this", tile(sight.world.truth, size)),
+    ]
+    return sheet([row], gap=10)
+
+
 def rewind(
     sight: Hindsight, size: int = 192, frames: int = 48, hold: int = 14
 ) -> list[Image.Image]:

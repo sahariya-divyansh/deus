@@ -22,8 +22,8 @@ from deus.exact import axes, taylor_green, whirl
 from deus.fluid import BOX, Film, Grid, carry, resample, stir
 from deus.forest import GaussianPosterior, GaussianPrior
 from deus.horizon import Outlook, blur_tensors, cutoff, shells
-from deus.lyndon import LinearHistory, ReverseDiffusion, Schedule, draw_worlds
-from deus.metrics import covered, distortion, ranks
+from deus.lyndon import LinearHistory, Schedule, draw_worlds
+from deus.metrics import covered, distortion, patch_distance, ranks
 from deus.mixture import MixturePrior
 from deus.pictures import CANVAS, NAMES, batch
 from deus.prior import load_prior
@@ -44,6 +44,13 @@ MEMBERS = 19
 """Worlds used for calibration: with 19, the span from lowest to highest is exactly a 90% band."""
 BANDS = {"90": 1, "80": 2, "50": 5}
 READER_SEED = 30_000_000
+REFERENCE_SEED = 40_000_000
+AVERAGED = (1, 2, 4, 8, 16, 32)
+SCHEDULES = {
+    "annealed": Schedule(resample=False, roam=0),
+    "weighted": Schedule(roam=0),
+    "full": Schedule(),
+}
 DIFFUSIVITIES = (0.002, 0.004, 0.008, 0.016)
 NOISES = (0.5, 0.05, 0.005, 0.0005, 0.00005)
 
@@ -109,7 +116,7 @@ def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
         done = {(r["flow"], r["index"]) for r in map(json.loads, log.read_text().splitlines())}
     prior, judge_kind = GaussianPrior.shipped(), reader()
     variance = float(prior.factor.pow(2).sum()) / CANVAS**2
-    reverse = ReverseDiffusion(load_prior())
+    denoiser = load_prior()
     for flow in flows:
         if all((flow, i) in done for i in range(PER_FLOW)):
             continue
@@ -131,7 +138,7 @@ def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
             if (flow, i) in done:
                 continue
             generator = torch.Generator().manual_seed(100_000 + 100 * flow + i)
-            drawn = draw_worlds(history, world.frame, POPULATION, reverse, generator)
+            drawn = draw_worlds(history, world.frame, POPULATION, denoiser, generator)
             named = judge_kind.classify(torch.cat((drawn, forest[i : i + 1], world.truth[None])))
             truth_kind = NAMES.index(world.name)
             row = {
@@ -210,6 +217,78 @@ def run_horizon(flows: Sequence[int], diffusivities: Sequence[float], back: floa
             with log.open("a") as f:
                 f.writelines(lines)
             print(f"flow {flow} diffusivity {diffusivity:g} done", flush=True)
+
+
+def interval(values: Sequence[float]) -> dict[str, float]:
+    """Mean over worlds with a 95% bootstrap interval."""
+    data = np.asarray(values, dtype=float)
+    draws = np.random.default_rng(0).choice(data, (4000, len(data))).mean(axis=1)
+    low, high = np.quantile(draws, [0.025, 0.975])
+    return {"mean": float(data.mean()), "low": float(low), "high": float(high)}
+
+
+def run_summary(back: float) -> None:
+    """Boil the per-world rows and pictures down to the numbers the README quotes."""
+    rows = [json.loads(x) for x in (RESULTS / f"worlds-{back:g}.jsonl").read_text().splitlines()]
+    prior = GaussianPrior.shipped()
+    variance = float(prior.factor.pow(2).sum()) / CANVAS**2
+    stacks: dict[str, list[Tensor]] = {}
+    curves: dict[int, list[float]] = {n: [] for n in AVERAGED}
+    for row in rows:
+        saved = np.load(BUILD / f"worlds-{back:g}" / f"{row['flow']}-{row['index']}.npz")
+        truth, forest = (torch.as_tensor(saved[k]).float() for k in ("truth", "forest"))
+        drawn = torch.as_tensor(saved["worlds"]).float()
+        stacks.setdefault("truth", []).append(truth)
+        stacks.setdefault("forest", []).append(forest)
+        for n in AVERAGED:
+            groups = drawn.reshape(-1, n, CANVAS, CANVAS).mean(1)
+            curves[n].append(float(distortion(groups, truth, variance).mean()))
+            stacks.setdefault(f"average_of_{n}", []).append(groups[0])
+    reference = batch(2000, REFERENCE_SEED)[0]
+    rng = np.random.default_rng(0)
+    realism = {}
+    for name, pictures in stacks.items():
+        full = torch.stack(pictures)
+        draws = []
+        for _ in range(60):
+            picked = torch.as_tensor(rng.integers(len(full), size=len(full)))
+            draws.append(patch_distance(full[picked], reference))
+        # A bootstrap set repeats pictures, which adds distance of its own, so the interval is
+        # centred on the estimate from the whole set.
+        value, half = patch_distance(full, reference), 1.96 * float(np.std(draws))
+        realism[name] = {"mean": value, "low": max(0.0, value - half), "high": value + half}
+    report = {
+        "back": back,
+        "worlds": len(rows),
+        "flows": len({r["flow"] for r in rows}),
+        "solver_mismatch_rms": float(np.mean([r["solver_mismatch"] for r in rows])),
+        "naive_median": float(np.median([r["naive"] for r in rows])),
+        "distortion": {
+            "forest": interval([r["forest"] for r in rows]),
+            **{f"average_of_{n}": interval(v) for n, v in curves.items()},
+        },
+        "patch_distance": realism,
+        "coverage": {
+            f"{what}_{band}": interval([r[f"{what}_{band}"] for r in rows])
+            for what in ("squares", "directions")
+            for band in BANDS
+        },
+        "ranks": {
+            what: np.sum([r[f"{what}_ranks"] for r in rows], axis=0).tolist()
+            for what in ("squares", "directions")
+        },
+        "one_world_over_average": float(np.mean(curves[1]) / np.mean(curves[POPULATION])),
+        "worlds_right_kind": interval([r["worlds_right_kind"] for r in rows]),
+        "forest_right_kind": float(np.mean([r["forest_right_kind"] for r in rows])),
+        "truth_right_kind": float(np.mean([r["truth_right_kind"] for r in rows])),
+    }
+    (RESULTS / f"summary-{back:g}.json").write_text(json.dumps(report, indent=1) + "\n")
+    for name, value in report["distortion"].items():
+        look = 1000 * realism[name]["mean"]
+        band = f"[{value['low']:.3f}, {value['high']:.3f}]"
+        print(f"{name:14s} error {value['mean']:.3f} {band}  patch distance {look:.1f}")
+    print(f"real pictures  patch distance {1000 * realism['truth']['mean']:.1f}")
+    print({k: round(v["mean"], 3) for k, v in report["coverage"].items()})
 
 
 def run_solver() -> None:
@@ -313,19 +392,13 @@ def run_sampler(flows: Sequence[int], back: float) -> None:
                 "best_odds": float(exact.weights.max()),
                 "exact_spread": float((ideal - exact.mean()).pow(2).mean()),
             }
-            for name, resample_worlds in (("weighted", True), ("unweighted", False)):
-                worlds = draw_worlds(
-                    history,
-                    frame,
-                    POPULATION,
-                    ReverseDiffusion(prior),
-                    generator,
-                    Schedule(resample=resample_worlds),
-                )
+            for name, schedule in SCHEDULES.items():
+                worlds = draw_worlds(history, frame, POPULATION, prior, generator, schedule)
                 seen = torch.bincount(prior.classify(worlds), minlength=len(NAMES)) / POPULATION
+                centre = worlds.mean(0)
                 row[f"{name}_odds_error"] = float((seen - exact.weights).abs().sum() / 2)
-                row[f"{name}_spread"] = float((worlds - exact.mean()).pow(2).mean())
-                row[f"{name}_mean_error"] = float((worlds.mean(0) - exact.mean()).pow(2).mean())
+                row[f"{name}_spread"] = float(worlds.var(0).mean())
+                row[f"{name}_offset"] = float((centre - exact.mean()).pow(2).mean())
             with log.open("a") as f:
                 f.write(json.dumps(row) + "\n")
             print({k: round(v, 5) for k, v in row.items()}, flush=True)
@@ -337,6 +410,7 @@ def main() -> None:
     worlds = commands.add_parser("worlds", help="every machine on many random worlds")
     worlds.add_argument("--back", type=float, default=6.0)
     worlds.add_argument("--flows", type=int, default=8)
+    worlds.add_argument("--first", type=int, default=0, help="number of the first flow")
     horizon = commands.add_parser("horizon", help="what survives, against time and noise")
     horizon.add_argument("--back", type=float, default=10.0)
     horizon.add_argument("--flows", type=int, default=3)
@@ -346,12 +420,16 @@ def main() -> None:
     sampler = commands.add_parser("sampler", help="Lyndon against an exact posterior")
     sampler.add_argument("--back", type=float, default=6.0)
     sampler.add_argument("--flows", type=int, default=4)
+    summary = commands.add_parser("summary", help="boil the worlds down to a few numbers")
+    summary.add_argument("--back", type=float, default=6.0)
     args = parser.parse_args()
     torch.set_grad_enabled(False)
     if args.command == "worlds":
-        run_worlds(args.back, range(args.flows), Physics())
+        run_worlds(args.back, range(args.first, args.first + args.flows), Physics())
     elif args.command == "horizon":
         run_horizon(range(args.flows), DIFFUSIVITIES, args.back)
+    elif args.command == "summary":
+        run_summary(args.back)
     elif args.command == "solver":
         run_solver()
     elif args.command == "ripples":

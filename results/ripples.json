@@ -1,0 +1,1136 @@
+[
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 1,
+"solver": 0.9747841954231262,
+"trajectories": 0.9741589426994324
+},
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 2,
+"solver": 0.9008826613426208,
+"trajectories": 0.8992369174957275
+},
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 3,
+"solver": 0.8143098950386047,
+"trajectories": 0.8112900853157043
+},
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 4,
+"solver": 0.7114880084991455,
+"trajectories": 0.708050549030304
+},
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 6,
+"solver": 0.4798908233642578,
+"trajectories": 0.4773472845554352
+},
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 8,
+"solver": 0.30618879199028015,
+"trajectories": 0.3053131103515625
+},
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 10,
+"solver": 0.1699194312095642,
+"trajectories": 0.17000877857208252
+},
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 12,
+"solver": 0.0884043499827385,
+"trajectories": 0.08862427622079849
+},
+{
+"flow": 0,
+"back": 1,
+"wavenumber": 16,
+"solver": 0.0245827566832304,
+"trajectories": 0.02466437965631485
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 1,
+"solver": 0.916639506816864,
+"trajectories": 0.9062239527702332
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 2,
+"solver": 0.7204987406730652,
+"trajectories": 0.7100167274475098
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 3,
+"solver": 0.5601279139518738,
+"trajectories": 0.5519141554832458
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 4,
+"solver": 0.4132990837097168,
+"trajectories": 0.4114145040512085
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 6,
+"solver": 0.20097093284130096,
+"trajectories": 0.1991383582353592
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 8,
+"solver": 0.09858938306570053,
+"trajectories": 0.09912171214818954
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 10,
+"solver": 0.04243136942386627,
+"trajectories": 0.04250316321849823
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 12,
+"solver": 0.017698902636766434,
+"trajectories": 0.01792447455227375
+},
+{
+"flow": 0,
+"back": 2,
+"wavenumber": 16,
+"solver": 0.003999213222414255,
+"trajectories": 0.004074361175298691
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 1,
+"solver": 0.8216459155082703,
+"trajectories": 0.7970631122589111
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 2,
+"solver": 0.5268651247024536,
+"trajectories": 0.5268611907958984
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 3,
+"solver": 0.3630081117153168,
+"trajectories": 0.3620864450931549
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 4,
+"solver": 0.24592609703540802,
+"trajectories": 0.24547423422336578
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 6,
+"solver": 0.09998949617147446,
+"trajectories": 0.09745744615793228
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 8,
+"solver": 0.04384538531303406,
+"trajectories": 0.043905604630708694
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 10,
+"solver": 0.015859143808484077,
+"trajectories": 0.01589225046336651
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 12,
+"solver": 0.006498254835605621,
+"trajectories": 0.006383528932929039
+},
+{
+"flow": 0,
+"back": 3,
+"wavenumber": 16,
+"solver": 0.0013750999933108687,
+"trajectories": 0.00140015606302768
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 1,
+"solver": 0.7107320427894592,
+"trajectories": 0.685150682926178
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 2,
+"solver": 0.3804081976413727,
+"trajectories": 0.3912324607372284
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 3,
+"solver": 0.2391747683286667,
+"trajectories": 0.24454373121261597
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 4,
+"solver": 0.15782839059829712,
+"trajectories": 0.15512050688266754
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 6,
+"solver": 0.05560498312115669,
+"trajectories": 0.05445881560444832
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 8,
+"solver": 0.02315114438533783,
+"trajectories": 0.023014269769191742
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 10,
+"solver": 0.007537547033280134,
+"trajectories": 0.007723165210336447
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 12,
+"solver": 0.003193605924025178,
+"trajectories": 0.0029179323464632034
+},
+{
+"flow": 0,
+"back": 4,
+"wavenumber": 16,
+"solver": 0.0006349546019919217,
+"trajectories": 0.0006487066275440156
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 1,
+"solver": 0.6014997363090515,
+"trajectories": 0.5828840136528015
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 2,
+"solver": 0.27979564666748047,
+"trajectories": 0.2950466573238373
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 3,
+"solver": 0.1645902544260025,
+"trajectories": 0.1725221425294876
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 4,
+"solver": 0.10724719613790512,
+"trajectories": 0.10412803292274475
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 6,
+"solver": 0.03402072936296463,
+"trajectories": 0.03363339602947235
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 8,
+"solver": 0.013764896430075169,
+"trajectories": 0.01369614526629448
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 10,
+"solver": 0.0042547727935016155,
+"trajectories": 0.004370095673948526
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 12,
+"solver": 0.00182378850877285,
+"trajectories": 0.0015691403532400727
+},
+{
+"flow": 0,
+"back": 5,
+"wavenumber": 16,
+"solver": 0.0003478200815152377,
+"trajectories": 0.00034666588180698454
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 1,
+"solver": 0.504294216632843,
+"trajectories": 0.496565580368042
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 2,
+"solver": 0.21021370589733124,
+"trajectories": 0.22680269181728363
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 3,
+"solver": 0.11895417422056198,
+"trajectories": 0.12664729356765747
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 4,
+"solver": 0.07559306174516678,
+"trajectories": 0.07328971475362778
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 6,
+"solver": 0.022597944363951683,
+"trajectories": 0.02216632477939129
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 8,
+"solver": 0.008992490358650684,
+"trajectories": 0.008867807686328888
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 10,
+"solver": 0.002630858914926648,
+"trajectories": 0.0027338534127920866
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 12,
+"solver": 0.0011383077362552285,
+"trajectories": 0.0009507092763669789
+},
+{
+"flow": 0,
+"back": 6,
+"wavenumber": 16,
+"solver": 0.00021471698710229248,
+"trajectories": 0.000205253716558218
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 1,
+"solver": 0.9759309887886047,
+"trajectories": 0.9755523800849915
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 2,
+"solver": 0.9038633704185486,
+"trajectories": 0.9024544358253479
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 3,
+"solver": 0.8160443305969238,
+"trajectories": 0.8134281635284424
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 4,
+"solver": 0.7159018516540527,
+"trajectories": 0.7131197452545166
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 6,
+"solver": 0.4859614670276642,
+"trajectories": 0.483943909406662
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 8,
+"solver": 0.31489887833595276,
+"trajectories": 0.3142487108707428
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 10,
+"solver": 0.16469085216522217,
+"trajectories": 0.16443012654781342
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 12,
+"solver": 0.09095773845911026,
+"trajectories": 0.09128719568252563
+},
+{
+"flow": 1,
+"back": 1,
+"wavenumber": 16,
+"solver": 0.0223830696195364,
+"trajectories": 0.02242671698331833
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 1,
+"solver": 0.9245561957359314,
+"trajectories": 0.9170005917549133
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 2,
+"solver": 0.7362667918205261,
+"trajectories": 0.7261747717857361
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 3,
+"solver": 0.5664993524551392,
+"trajectories": 0.5603110194206238
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 4,
+"solver": 0.41966378688812256,
+"trajectories": 0.41689184308052063
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 6,
+"solver": 0.20342124998569489,
+"trajectories": 0.20263229310512543
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 8,
+"solver": 0.10226643085479736,
+"trajectories": 0.10246941447257996
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 10,
+"solver": 0.038874879479408264,
+"trajectories": 0.03852785751223564
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 12,
+"solver": 0.018411343917250633,
+"trajectories": 0.018701082095503807
+},
+{
+"flow": 1,
+"back": 2,
+"wavenumber": 16,
+"solver": 0.003274925984442234,
+"trajectories": 0.0032481045927852392
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 1,
+"solver": 0.8439756035804749,
+"trajectories": 0.8210272789001465
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 2,
+"solver": 0.5519086122512817,
+"trajectories": 0.5436943173408508
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 3,
+"solver": 0.3737746775150299,
+"trajectories": 0.37487921118736267
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 4,
+"solver": 0.24577844142913818,
+"trajectories": 0.24487383663654327
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 6,
+"solver": 0.10021714121103287,
+"trajectories": 0.09816855937242508
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 8,
+"solver": 0.044169265776872635,
+"trajectories": 0.04398846626281738
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 10,
+"solver": 0.014794967137277126,
+"trajectories": 0.014383409172296524
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 12,
+"solver": 0.00669333478435874,
+"trajectories": 0.00688079884275794
+},
+{
+"flow": 1,
+"back": 3,
+"wavenumber": 16,
+"solver": 0.0010947571136057377,
+"trajectories": 0.0010742751182988286
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 1,
+"solver": 0.754352331161499,
+"trajectories": 0.7175509929656982
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 2,
+"solver": 0.4037259817123413,
+"trajectories": 0.4080984890460968
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 3,
+"solver": 0.2571331262588501,
+"trajectories": 0.2594934403896332
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 4,
+"solver": 0.15620383620262146,
+"trajectories": 0.15422861278057098
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 6,
+"solver": 0.056406762450933456,
+"trajectories": 0.05398891866207123
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 8,
+"solver": 0.023370416834950447,
+"trajectories": 0.02279035560786724
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 10,
+"solver": 0.00741492910310626,
+"trajectories": 0.007094547618180513
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 12,
+"solver": 0.003289086977019906,
+"trajectories": 0.003361728973686695
+},
+{
+"flow": 1,
+"back": 4,
+"wavenumber": 16,
+"solver": 0.0005140511784702539,
+"trajectories": 0.0005035289213992655
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 1,
+"solver": 0.6684438586235046,
+"trajectories": 0.6212358474731445
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 2,
+"solver": 0.29768532514572144,
+"trajectories": 0.31186628341674805
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 3,
+"solver": 0.18444271385669708,
+"trajectories": 0.18618296086788177
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 4,
+"solver": 0.1056513711810112,
+"trajectories": 0.10347140580415726
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 6,
+"solver": 0.034836042672395706,
+"trajectories": 0.03268872946500778
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 8,
+"solver": 0.014162663370370865,
+"trajectories": 0.013542733155190945
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 10,
+"solver": 0.004339646082371473,
+"trajectories": 0.004074352793395519
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 12,
+"solver": 0.0018579127499833703,
+"trajectories": 0.0018782216357067227
+},
+{
+"flow": 1,
+"back": 5,
+"wavenumber": 16,
+"solver": 0.0002927070308942348,
+"trajectories": 0.00028770786593668163
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 1,
+"solver": 0.589590847492218,
+"trajectories": 0.5377536416053772
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 2,
+"solver": 0.22635169327259064,
+"trajectories": 0.24434691667556763
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 3,
+"solver": 0.1360022872686386,
+"trajectories": 0.1385566145181656
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 4,
+"solver": 0.07475533336400986,
+"trajectories": 0.07276442646980286
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 6,
+"solver": 0.023007409647107124,
+"trajectories": 0.021400578320026398
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 8,
+"solver": 0.009209144860506058,
+"trajectories": 0.008810363709926605
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 10,
+"solver": 0.0027619441971182823,
+"trajectories": 0.00261492095887661
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 12,
+"solver": 0.0011383573291823268,
+"trajectories": 0.0011660445015877485
+},
+{
+"flow": 1,
+"back": 6,
+"wavenumber": 16,
+"solver": 0.00018604460638016462,
+"trajectories": 0.00016823211626615375
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 1,
+"solver": 0.9768054485321045,
+"trajectories": 0.9761729836463928
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 2,
+"solver": 0.9072275757789612,
+"trajectories": 0.9056029319763184
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 3,
+"solver": 0.8221604824066162,
+"trajectories": 0.8203155398368835
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 4,
+"solver": 0.7237154841423035,
+"trajectories": 0.7214286923408508
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 6,
+"solver": 0.4944145381450653,
+"trajectories": 0.4925318956375122
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 8,
+"solver": 0.31972911953926086,
+"trajectories": 0.3189382255077362
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 10,
+"solver": 0.16870087385177612,
+"trajectories": 0.16884656250476837
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 12,
+"solver": 0.09226159006357193,
+"trajectories": 0.09251201152801514
+},
+{
+"flow": 2,
+"back": 1,
+"wavenumber": 16,
+"solver": 0.022434605285525322,
+"trajectories": 0.02249273844063282
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 1,
+"solver": 0.9301042556762695,
+"trajectories": 0.9211699366569519
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 2,
+"solver": 0.7507097125053406,
+"trajectories": 0.7395249009132385
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 3,
+"solver": 0.5854011178016663,
+"trajectories": 0.5795256495475769
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 4,
+"solver": 0.44030332565307617,
+"trajectories": 0.43777549266815186
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 6,
+"solver": 0.21418370306491852,
+"trajectories": 0.2128572016954422
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 8,
+"solver": 0.10548895597457886,
+"trajectories": 0.10536343604326248
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 10,
+"solver": 0.04042670875787735,
+"trajectories": 0.04094645753502846
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 12,
+"solver": 0.01901158131659031,
+"trajectories": 0.0191336702555418
+},
+{
+"flow": 2,
+"back": 2,
+"wavenumber": 16,
+"solver": 0.0032590229529887438,
+"trajectories": 0.0032069494482129812
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 1,
+"solver": 0.8531529307365417,
+"trajectories": 0.8254708647727966
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 2,
+"solver": 0.5727039575576782,
+"trajectories": 0.5622261166572571
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 3,
+"solver": 0.39436423778533936,
+"trajectories": 0.39093151688575745
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 4,
+"solver": 0.2646510601043701,
+"trajectories": 0.26582953333854675
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 6,
+"solver": 0.10929443687200546,
+"trajectories": 0.10695169121026993
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 8,
+"solver": 0.047471389174461365,
+"trajectories": 0.04695005714893341
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 10,
+"solver": 0.015306674875319004,
+"trajectories": 0.015706345438957214
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 12,
+"solver": 0.007191309705376625,
+"trajectories": 0.007188393268734217
+},
+{
+"flow": 2,
+"back": 3,
+"wavenumber": 16,
+"solver": 0.0010554692707955837,
+"trajectories": 0.0009970321552827954
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 1,
+"solver": 0.7570411562919617,
+"trajectories": 0.7188365459442139
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 2,
+"solver": 0.4277355372905731,
+"trajectories": 0.4226836860179901
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 3,
+"solver": 0.2710990607738495,
+"trajectories": 0.26915910840034485
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 4,
+"solver": 0.17003239691257477,
+"trajectories": 0.16946659982204437
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 6,
+"solver": 0.06417135149240494,
+"trajectories": 0.060729045420885086
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 8,
+"solver": 0.025399742648005486,
+"trajectories": 0.024998893961310387
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 10,
+"solver": 0.007497098296880722,
+"trajectories": 0.007615814451128244
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 12,
+"solver": 0.003567137522622943,
+"trajectories": 0.0035209825728088617
+},
+{
+"flow": 2,
+"back": 4,
+"wavenumber": 16,
+"solver": 0.00048546865582466125,
+"trajectories": 0.00043724384158849716
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 1,
+"solver": 0.6568103432655334,
+"trajectories": 0.6189115643501282
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 2,
+"solver": 0.321283757686615,
+"trajectories": 0.319138765335083
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 3,
+"solver": 0.1918511986732483,
+"trajectories": 0.18956182897090912
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 4,
+"solver": 0.1147218644618988,
+"trajectories": 0.11211097240447998
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 6,
+"solver": 0.0413222573697567,
+"trajectories": 0.0377562940120697
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 8,
+"solver": 0.0152052603662014,
+"trajectories": 0.014985569752752781
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 10,
+"solver": 0.004342376254498959,
+"trajectories": 0.0042717307806015015
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 12,
+"solver": 0.002076017437502742,
+"trajectories": 0.001998074119910598
+},
+{
+"flow": 2,
+"back": 5,
+"wavenumber": 16,
+"solver": 0.00026956622605212033,
+"trajectories": 0.00023338220489677042
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 1,
+"solver": 0.5625791549682617,
+"trajectories": 0.5303549766540527
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 2,
+"solver": 0.24466831982135773,
+"trajectories": 0.24476657807826996
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 3,
+"solver": 0.14067824184894562,
+"trajectories": 0.13870416581630707
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 4,
+"solver": 0.08098069578409195,
+"trajectories": 0.07853466272354126
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 6,
+"solver": 0.028824014589190483,
+"trajectories": 0.025420399382710457
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 8,
+"solver": 0.010036044754087925,
+"trajectories": 0.009800161235034466
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 10,
+"solver": 0.0027649197727441788,
+"trajectories": 0.002648300491273403
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 12,
+"solver": 0.0013098419876769185,
+"trajectories": 0.0012235461035743356
+},
+{
+"flow": 2,
+"back": 6,
+"wavenumber": 16,
+"solver": 0.0001667609321884811,
+"trajectories": 0.00014092233323026448
+}
+]
