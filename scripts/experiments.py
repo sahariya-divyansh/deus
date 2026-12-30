@@ -23,7 +23,7 @@ from deus.fluid import BOX, Film, Grid, carry, resample, stir
 from deus.forest import GaussianPosterior, GaussianPrior
 from deus.horizon import Outlook, blur_tensors, cutoff, shells
 from deus.lyndon import LinearHistory, Schedule, draw_worlds
-from deus.metrics import covered, distortion, patch_distance, ranks
+from deus.metrics import Realism, covered, distortion, ranks
 from deus.mixture import MixturePrior
 from deus.pictures import CANVAS, NAMES, batch
 from deus.prior import load_prior
@@ -244,18 +244,18 @@ def run_summary(back: float) -> None:
             groups = drawn.reshape(-1, n, CANVAS, CANVAS).mean(1)
             curves[n].append(float(distortion(groups, truth, variance).mean()))
             stacks.setdefault(f"average_of_{n}", []).append(groups[0])
-    reference = batch(2000, REFERENCE_SEED)[0]
+    judge_look = Realism(batch(2000, REFERENCE_SEED)[0])
     rng = np.random.default_rng(0)
     realism = {}
     for name, pictures in stacks.items():
         full = torch.stack(pictures)
         draws = []
-        for _ in range(60):
+        for _ in range(200):
             picked = torch.as_tensor(rng.integers(len(full), size=len(full)))
-            draws.append(patch_distance(full[picked], reference))
+            draws.append(judge_look.distance(full[picked]))
         # A bootstrap set repeats pictures, which adds distance of its own, so the interval is
         # centred on the estimate from the whole set.
-        value, half = patch_distance(full, reference), 1.96 * float(np.std(draws))
+        value, half = judge_look.distance(full), 1.96 * float(np.std(draws))
         realism[name] = {"mean": value, "low": max(0.0, value - half), "high": value + half}
     report = {
         "back": back,

@@ -23,17 +23,26 @@ def _patches(pictures: Tensor) -> Tensor:
     return windows[windows.amax(dim=1) - windows.amin(dim=1) > 0.1]
 
 
-def patch_distance(a: Tensor, b: Tensor, directions: int = 128, seed: int = 0) -> float:
-    """Sliced Wasserstein distance between the patches of two sets of pictures.
+class Realism:
+    """Sliced Wasserstein distance between the patches of pictures and those of a reference set.
 
-    It asks whether small windows of ``a`` look like small windows of ``b``: edges as sharp, strokes
+    It asks whether small windows look like small windows of real pictures: edges as sharp, strokes
     as thick, no speckle. It knows nothing about which picture belongs to which world.
     """
-    generator = torch.Generator().manual_seed(seed)
-    axes = F.normalize(torch.randn(PATCH**2, directions, generator=generator), dim=0)
-    levels = (torch.arange(512) + 0.5) / 512
-    first, second = (torch.quantile((_patches(x) @ axes)[:200_000], levels, dim=0) for x in (a, b))
-    return float((first - second).abs().mean())
+
+    def __init__(self, reference: Tensor, directions: int = 128, seed: int = 0) -> None:
+        generator = torch.Generator().manual_seed(seed)
+        self._axes = F.normalize(torch.randn(PATCH**2, directions, generator=generator), dim=0)
+        self._reference = self._profile(reference)
+
+    def _profile(self, pictures: Tensor) -> Tensor:
+        """512 quantiles of the patches along every direction."""
+        along = (_patches(pictures) @ self._axes).sort(dim=0).values
+        place = (torch.arange(512) + 0.5) / 512 * len(along)
+        return along[place.long()]
+
+    def distance(self, pictures: Tensor) -> float:
+        return float((self._profile(pictures) - self._reference).abs().mean())
 
 
 def ranks(ensemble: Tensor, truth: Tensor) -> Tensor:
