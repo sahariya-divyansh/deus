@@ -21,7 +21,7 @@ from torch import Tensor
 from deus.exact import axes, taylor_green, whirl
 from deus.fluid import BOX, Film, Grid, carry, resample, stir
 from deus.forest import GaussianPosterior, GaussianPrior
-from deus.horizon import Outlook, blur_tensors, cutoff, shells
+from deus.horizon import SpectrumObserver, blur_tensors, cutoff, shells
 from deus.lyndon import LinearHistory, Schedule, draw_worlds
 from deus.metrics import Realism, covered, distortion, ranks
 from deus.mixture import MixturePrior
@@ -178,14 +178,14 @@ def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
 
 
 def run_horizon(flows: Sequence[int], diffusivities: Sequence[float], back: float) -> None:
-    """Exact and predicted recovery of every ripple, against time, diffusivity and noise."""
+    """What Forest recovers and what the spectrum allows, against time, diffusivity and noise."""
     log = RESULTS / "horizon.jsonl"
     done = set()
     if log.exists():
         rows = map(json.loads, log.read_text().splitlines())
         done = {(r["flow"], r["diffusivity"]) for r in rows}
     prior = GaussianPrior.shipped()
-    outlook = Outlook.of(prior)
+    observer = SpectrumObserver.of(prior)
     before = shells(prior.pictures()[1:])
     for flow in flows:
         stirring = make_stirring(flow, Physics(duration=back))
@@ -200,7 +200,7 @@ def run_horizon(flows: Sequence[int], diffusivities: Sequence[float], back: floa
                 for noise in NOISES:
                     doubt = GaussianPosterior(prior, frames.flatten(1).T, noise).doubt()
                     exact = 1 - shells(doubt) / before
-                    predicted = outlook.recovered(tensor, diffusivity, noise)
+                    bound = observer.bound(tensor, diffusivity, noise)
                     row = {
                         "flow": flow,
                         "diffusivity": diffusivity,
@@ -208,11 +208,11 @@ def run_horizon(flows: Sequence[int], diffusivities: Sequence[float], back: floa
                         "back": time,
                         "recovered": round(float(1 - shells(doubt).sum() / before.sum()), 4),
                         "cutoff": round(cutoff(exact), 3),
-                        "cutoff_predicted": round(cutoff(predicted), 3),
+                        "cutoff_bound": round(cutoff(bound), 3),
                     }
                     if noise == Physics().noise:
                         row["exact"] = [round(v, 4) for v in exact.tolist()]
-                        row["predicted"] = [round(v, 4) for v in predicted.tolist()]
+                        row["bound"] = [round(v, 4) for v in bound.tolist()]
                     lines.append(json.dumps(row) + "\n")
             with log.open("a") as f:
                 f.writelines(lines)
@@ -364,6 +364,38 @@ def run_ripples(flows: Sequence[int]) -> None:
     print(f"{len(rows)} fading measurements over {len(flows)} flows")
 
 
+def run_spectral(flows: Sequence[int], back: float) -> None:
+    """The bound against dense linear algebra for the observer it is about."""
+    log = RESULTS / "spectral.jsonl"
+    done = set()
+    if log.exists():
+        done = {json.loads(line)["flow"] for line in log.read_text().splitlines()}
+    observer, physics = SpectrumObserver.of(GaussianPrior.shipped()), Physics(duration=back)
+    prior = observer.prior()
+    before = shells(prior.pictures()[1:])
+    for flow in flows:
+        if flow in done:
+            continue
+        stirring = make_stirring(flow, physics)
+        every = round(2 * stirring.film.steps / back)
+        blur = blur_tensors(stirring.film)[every - 1 :: every]
+        seen = aged(prior.pictures(), stirring.film, physics.diffusivity, every)
+        lines = []
+        for i, (frames, tensor) in enumerate(zip(seen, blur, strict=True), start=1):
+            doubt = GaussianPosterior(prior, frames.flatten(1).T, physics.noise).doubt()
+            bound = observer.bound(tensor, physics.diffusivity, physics.noise)
+            row = {
+                "flow": flow,
+                "back": 2 * i,
+                "exact": round(cutoff(1 - shells(doubt) / before), 3),
+                "bound": round(cutoff(bound), 3),
+            }
+            lines.append(json.dumps(row) + "\n")
+            print(row, flush=True)
+        with log.open("a") as f:
+            f.writelines(lines)
+
+
 def run_sampler(flows: Sequence[int], back: float) -> None:
     """Lyndon with a prior whose posterior is known exactly, on real stirring."""
     log = RESULTS / "sampler.jsonl"
@@ -417,6 +449,9 @@ def main() -> None:
     commands.add_parser("solver", help="the solver against exact solutions")
     ripples = commands.add_parser("ripples", help="the fading law against the solver")
     ripples.add_argument("--flows", type=int, default=3)
+    spectral = commands.add_parser("spectral", help="the bound against linear algebra")
+    spectral.add_argument("--back", type=float, default=10.0)
+    spectral.add_argument("--flows", type=int, default=2)
     sampler = commands.add_parser("sampler", help="Lyndon against an exact posterior")
     sampler.add_argument("--back", type=float, default=6.0)
     sampler.add_argument("--flows", type=int, default=4)
@@ -434,6 +469,8 @@ def main() -> None:
         run_solver()
     elif args.command == "ripples":
         run_ripples(range(args.flows))
+    elif args.command == "spectral":
+        run_spectral(range(args.flows), args.back)
     elif args.command == "sampler":
         run_sampler(range(args.flows), args.back)
 

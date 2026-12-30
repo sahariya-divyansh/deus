@@ -3,7 +3,7 @@
 A picture is a function, not a bitmap: a set of tapered strokes whose edge falls off smoothly over
 about one canvas pixel. The same picture can be sampled on the fine grid that makes the data and on
 the coarse canvas that the machines reconstruct. Every draw is a fresh deformation of a pictogram,
-so training pictures come from an endless stream and never have to be reused.
+so training pictures come from an endless stream and are thrown away after use.
 """
 
 from __future__ import annotations

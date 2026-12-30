@@ -1,0 +1,10 @@
+{"flow": 0, "back": 2, "exact": 8.332, "bound": 9.581}
+{"flow": 0, "back": 4, "exact": 6.096, "bound": 7.753}
+{"flow": 0, "back": 6, "exact": 4.746, "bound": 6.858}
+{"flow": 0, "back": 8, "exact": 3.93, "bound": 6.222}
+{"flow": 0, "back": 10, "exact": 3.366, "bound": 5.692}
+{"flow": 1, "back": 2, "exact": 8.377, "bound": 9.592}
+{"flow": 1, "back": 4, "exact": 6.125, "bound": 7.761}
+{"flow": 1, "back": 6, "exact": 4.766, "bound": 6.876}
+{"flow": 1, "back": 8, "exact": 3.951, "bound": 6.232}
+{"flow": 1, "back": 10, "exact": 3.418, "bound": 5.678}

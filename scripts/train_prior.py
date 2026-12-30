@@ -2,8 +2,8 @@
 
     python scripts/train_prior.py --out src/deus/prior.pt
 
-Every batch is drawn afresh from the picture generator, so nothing is ever shown twice and there is
-no training set on disk to memorise. The run checkpoints every 100 steps and continues from the
+Every batch is drawn afresh from the picture generator, used at two noise levels and thrown away, so
+there is no training set to memorise. The run checkpoints every 100 steps and continues from the
 checkpoint when started again.
 """
 

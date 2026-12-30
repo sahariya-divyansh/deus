@@ -25,53 +25,42 @@ RESULTS, ASSETS = Path("results"), Path("assets")
 
 def tradeoff() -> None:
     """Error against realism, with the number of averaged worlds as the knob between them."""
-    data = json.loads((RESULTS / "summary-6.json").read_text())
-    error, look = data["distortion"], data["patch_distance"]
-    fig, ax = plt.subplots(figsize=(7.4, 4.6))
+    fig, axes = plt.subplots(1, 2, figsize=(11.4, 4.5), sharex=True, sharey=True)
     counts = [1, 2, 4, 8, 16, 32]
-    xs = [error[f"average_of_{n}"]["mean"] for n in counts]
-    ys = [1000 * look[f"average_of_{n}"]["mean"] for n in counts]
-    ax.plot(xs, ys, color=ps.ORANGE, marker="o", zorder=3)
-    for name, x, y, colour in (
-        ("average_of_1", xs[0], ys[0], ps.ORANGE),
-        ("average_of_32", xs[-1], ys[-1], ps.ORANGE),
-        ("forest", error["forest"]["mean"], 1000 * look["forest"]["mean"], ps.BLUE),
-    ):
-        ax.errorbar(
-            x,
-            y,
-            xerr=[[x - error[name]["low"]], [error[name]["high"] - x]],
-            yerr=[[y - 1000 * look[name]["low"]], [1000 * look[name]["high"] - y]],
-            fmt="o",
-            color=colour,
-            elinewidth=1.4,
-            zorder=4,
+    for ax, back in zip(axes, (6, 10), strict=True):
+        data = json.loads((RESULTS / f"summary-{back}.json").read_text())
+        error, look = data["distortion"], data["patch_distance"]
+        groups = (
+            ("Lyndon, average of N worlds", ps.ORANGE, [f"average_of_{n}" for n in counts]),
+            ("Forest", ps.BLUE, ["forest"]),
         )
-    notes = (
-        ("Lyndon: one world", xs[0], ys[0], (10, 8)),
-        ("average of 32 worlds", xs[-1], ys[-1], (10, 8)),
-        (
-            "Forest: the best linear guess",
-            error["forest"]["mean"],
-            1000 * look["forest"]["mean"],
-            (-10, 12),
-        ),
-    )
-    for text, x, y, shift in notes:
-        ax.annotate(
-            text,
-            (x, y),
-            xytext=shift,
-            textcoords="offset points",
-            color=ps.INK,
-            ha="left" if shift[0] > 0 else "right",
-        )
-    ps.reference_line(ax, 1000 * look["truth"]["mean"], "real pictures", axis="y")
-    ax.set(xlim=(0, None), ylim=(0, None))
-    ax.set_xlabel("error against what happened (share of picture variance)")
-    ax.set_ylabel("patch distance from real pictures (x 1000)")
-    ax.set_title("Averaging worlds buys accuracy and pays in realism")
-    ps.save(fig, ASSETS / "tradeoff.png", dpi=160)
+        for label, colour, names in groups:
+            x = np.array([error[n]["mean"] for n in names])
+            y = np.array([1000 * look[n]["mean"] for n in names])
+            ax.plot(x, y, color=colour, marker="o", label=label, zorder=3)
+            for i in {0, len(names) - 1}:
+                name = names[i]
+                across = [[x[i] - error[name]["low"]], [error[name]["high"] - x[i]]]
+                up = [[y[i] - 1000 * look[name]["low"]], [1000 * look[name]["high"] - y[i]]]
+                ax.errorbar(x[i], y[i], xerr=across, yerr=up, color=colour, elinewidth=1.3)
+            if len(names) > 1:
+                for i, text, shift in ((0, "one world", (8, -14)), (-1, "32", (-4, 9))):
+                    ax.annotate(
+                        text,
+                        (x[i], y[i]),
+                        xytext=shift,
+                        textcoords="offset points",
+                        color=ps.INK,
+                        ha="left" if shift[0] > 0 else "right",
+                    )
+        ps.reference_line(ax, 1000 * look["truth"]["mean"], "real pictures")
+        ax.set_title(f"Looking back {back} time units")
+        ax.set_xlabel("error against what happened (share of variance)")
+    axes[0].set(xlim=(0, None), ylim=(0, None))
+    axes[0].set_ylabel("patch distance from real pictures (x 1000)")
+    axes[0].legend(loc="upper left")
+    fig.tight_layout(w_pad=2.5)
+    ps.save(fig, ASSETS / "tradeoff.png", dpi=150)
 
 
 def calibration() -> None:
@@ -121,9 +110,9 @@ def horizon() -> None:
     for diffusivity, colour in ((0.002, ps.BLUE), (0.008, ps.ORANGE)):
         some = [r for r in rows if r["diffusivity"] == diffusivity and r["noise"] == physics.noise]
         times = sorted({r["back"] for r in some})
-        for source, style in (("cutoff", "-"), ("cutoff_predicted", (0, (4, 3)))):
+        for source, style in (("cutoff", "-"), ("cutoff_bound", (0, (4, 3)))):
             y = [np.mean([r[source] for r in some if r["back"] == t]) for t in times]
-            label = "Forest" if source == "cutoff" else "knows only the spectrum"
+            label = "Forest" if source == "cutoff" else "spectrum alone, bound"
             right.plot(
                 times,
                 y,
@@ -131,6 +120,10 @@ def horizon() -> None:
                 linestyle=style,
                 label=f"{label}, diffusivity {diffusivity:g}",
             )
+    dense = [json.loads(line) for line in (RESULTS / "spectral.jsonl").read_text().splitlines()]
+    times = sorted({r["back"] for r in dense})
+    exact = [np.mean([r["exact"] for r in dense if r["back"] == t]) for t in times]
+    right.plot(times, exact, "o", color=ps.ORANGE, label="spectrum alone, exact")
     right.set(ylim=(0, None), xlabel="time undone", ylabel="finest ripple half recovered")
     right.set_title("Knowing what pictures look like moves the horizon")
     right.legend(fontsize=9)
@@ -170,23 +163,21 @@ def explosion() -> None:
 
 
 def worlds() -> None:
-    """The default world of the command line, whatever it turns out to look like."""
-    sight = look_back("cross", 0, Physics(), 9)
-    lineup(sight).save(ASSETS / "hero.png", optimize=True)
-    worlds_sheet(look_back("hand", 0, Physics(), 10)).save(ASSETS / "worlds.png", optimize=True)
+    """The default world of the command line, then a hand from further back. Neither was picked."""
+    lineup(look_back("cross", 0, Physics(), 9)).save(ASSETS / "hero.png", optimize=True)
+    longer = look_back("hand", 0, Physics(duration=10.0), 10)
+    worlds_sheet(longer).save(ASSETS / "worlds.png", optimize=True)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--worlds", action="store_true", help="also redraw the pictures of worlds")
+    parser.add_argument("--worlds", action="store_true", help="draw only the pictures of worlds")
     args = parser.parse_args()
     torch.set_grad_enabled(False)
     ASSETS.mkdir(exist_ok=True)
     ps.use()
-    for draw in (tradeoff, calibration, horizon, explosion):
+    for draw in (worlds,) if args.worlds else (tradeoff, calibration, horizon, explosion):
         draw()
-    if args.worlds:
-        worlds()
 
 
 if __name__ == "__main__":
