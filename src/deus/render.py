@@ -68,7 +68,7 @@ def worlds_sheet(sight: Hindsight, size: int = 192, across: int = 5) -> Image.Im
         ("the last frame", "all that is left", tile(sight.world.frame, size, top=0.6)),
         ("Forest", "one past, the best linear guess", tile(sight.forest, size)),
         ("average world", f"mean of {len(sight.worlds)}", tile(sight.average, size)),
-        ("disagreement", "this may not be our past", tile(spread, size, 0.5, DOUBT)),
+        ("disagreement", "this may not be our past", tile(spread, size, 0.3, DOUBT)),
         ("what happened", "the machines never see this", tile(sight.world.truth, size)),
     ]
     drawn = [(f"world {i}", "", tile(x, size)) for i, x in enumerate(sight.worlds, 1)]
@@ -84,7 +84,7 @@ def lineup(sight: Hindsight, size: int = 176) -> Image.Image:
         ("naive reversal", "time runs backwards", tile(sight.naive, size)),
         ("Forest", "one past, the linear mean", tile(sight.forest, size)),
         *worlds,
-        ("disagreement", "this may not be our past", tile(sight.disagreement, size, 0.5, DOUBT)),
+        ("disagreement", "this may not be our past", tile(sight.disagreement, size, 0.3, DOUBT)),
         ("what happened", "no machine sees this", tile(sight.world.truth, size)),
     ]
     return sheet([row], gap=10)
