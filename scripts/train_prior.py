@@ -18,11 +18,8 @@ from pathlib import Path
 
 import torch
 
-from deus.pictures import batch
+from deus.pictures import TRAINING_STREAM, batch
 from deus.prior import PictureDenoiser, denoising_loss, has_bfloat16_units
-
-STREAM = 10_000_000
-"""Training pictures use seeds from here up. Test worlds use seeds below one million."""
 
 
 def learning_rate(step: int, steps: int, peak: float) -> float:
@@ -56,8 +53,8 @@ def main() -> None:
 
     clock, running = time.perf_counter(), 0.0
     for step in range(start, args.steps):
-        generator = torch.Generator().manual_seed(STREAM + step)
-        clean = batch(args.pictures, STREAM + step)[0].repeat(2, 1, 1)
+        generator = torch.Generator().manual_seed(TRAINING_STREAM + step)
+        clean = batch(args.pictures, TRAINING_STREAM + step)[0].repeat(2, 1, 1)
         sigma = torch.exp(-1.0 + 1.5 * torch.randn(len(clean), generator=generator))
         noise = torch.randn(clean.shape, generator=generator)
         for group in optimiser.param_groups:

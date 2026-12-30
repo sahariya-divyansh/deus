@@ -26,7 +26,7 @@ from deus.horizon import SpectrumObserver, blur_tensors, cutoff, shells
 from deus.lyndon import Schedule, draw_worlds
 from deus.metrics import Realism, covered, distortion, ranks
 from deus.mixture import MixturePrior
-from deus.pictures import CANVAS, NAMES, batch
+from deus.pictures import CANVAS, NAMES, TRAINING_STREAM, batch
 from deus.prior import load_prior
 from deus.world import (
     MACHINE_GRID,
@@ -252,15 +252,26 @@ def run_summary(back: float) -> None:
     for name, pictures in stacks.items():
         full = torch.stack(pictures)
         draws = []
-        for _ in range(200):
+        for _ in range(100):
             picked = torch.as_tensor(rng.integers(len(full), size=len(full)))
             draws.append(judge_look.distance(full[picked]))
         # A bootstrap set repeats pictures, which adds distance of its own, so the interval is
         # centred on the estimate from the whole set.
         value, half = judge_look.distance(full), 1.96 * float(np.std(draws))
         realism[name] = {"mean": value, "low": max(0.0, value - half), "high": value + half}
+    # Paired: the same resampled worlds, averaged or not.
+    average, single = (torch.stack(stacks[f"average_of_{n}"]) for n in (POPULATION, 1))
+    gaps = []
+    for _ in range(200):
+        picked = torch.as_tensor(rng.integers(len(rows), size=len(rows)))
+        gaps.append(judge_look.distance(average[picked]) - judge_look.distance(single[picked]))
     report = {
         "back": back,
+        "patch_cost_of_averaging": {
+            "mean": realism[f"average_of_{POPULATION}"]["mean"] - realism["average_of_1"]["mean"],
+            "low": float(np.quantile(gaps, 0.025)),
+            "high": float(np.quantile(gaps, 0.975)),
+        },
         "worlds": len(rows),
         "flows": len({r["flow"] for r in rows}),
         "solver_mismatch_rms": float(np.mean([r["solver_mismatch"] for r in rows])),
@@ -398,6 +409,34 @@ def run_spectral(flows: Sequence[int], back: float) -> None:
             f.writelines(lines)
 
 
+def run_memory(back: float) -> None:
+    """Could Lyndon be reciting? Find the training picture nearest to every test picture."""
+    log = json.loads((RESULTS / "training.json").read_text())
+    rows = [json.loads(x) for x in (RESULTS / f"worlds-{back:g}.jsonl").read_text().splitlines()]
+    truths = []
+    for row in rows:
+        saved = np.load(BUILD / f"worlds-{back:g}" / f"{row['flow']}-{row['index']}.npz")
+        truths.append(torch.as_tensor(saved["truth"]).float().flatten())
+    truth = torch.stack(truths)
+    nearest = torch.full((len(truth),), torch.inf)
+    each = log["pictures_seen"] // log["steps"]
+    for step in range(log["steps"]):
+        seen = batch(each, TRAINING_STREAM + step)[0].flatten(1)
+        nearest = torch.minimum(nearest, torch.cdist(truth, seen).amin(dim=1))
+    variance = float(GaussianPrior.shipped().factor.pow(2).sum())
+    report = {
+        "training_pictures": log["pictures_seen"],
+        "nearest_training_picture": interval((nearest**2 / variance).tolist()),
+        "one_world": interval([row["one_world"] for row in rows]),
+        "worlds_closer_than_any_training_picture": int(
+            (torch.tensor([row["one_world"] for row in rows]) < nearest**2 / variance).sum()
+        ),
+        "of": len(rows),
+    }
+    (RESULTS / "memory.json").write_text(json.dumps(report, indent=1) + "\n")
+    print(json.dumps(report, indent=1))
+
+
 def run_sampler(flows: Sequence[int], back: float) -> None:
     """Lyndon with a prior whose posterior is known exactly, on real stirring."""
     log = RESULTS / "sampler.jsonl"
@@ -456,6 +495,8 @@ def main() -> None:
     sampler = commands.add_parser("sampler", help="Lyndon against an exact posterior")
     sampler.add_argument("--back", type=float, default=6.0)
     sampler.add_argument("--flows", type=int, default=4)
+    memory = commands.add_parser("memory", help="is there a training picture near the truth?")
+    memory.add_argument("--back", type=float, default=6.0)
     summary = commands.add_parser("summary", help="boil the worlds down to a few numbers")
     summary.add_argument("--back", type=float, default=6.0)
     args = parser.parse_args()
@@ -470,6 +511,8 @@ def main() -> None:
         run_solver()
     elif args.command == "ripples":
         run_ripples(range(args.flows))
+    elif args.command == "memory":
+        run_memory(args.back)
     elif args.command == "spectral":
         run_spectral(range(args.flows), args.back)
     elif args.command == "sampler":

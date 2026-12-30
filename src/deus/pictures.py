@@ -25,6 +25,9 @@ REACH = 0.62
 EDGE = 0.026
 """Edge softness in picture units, about 0.4 canvas pixels."""
 
+TRAINING_STREAM = 10_000_000
+"""Pictures for training the network use seeds from here up. Test worlds stay below one million."""
+
 Array = NDArray[np.float64]
 Stroke = Array
 """Rows of (x, y, radius), x to the right and y up, joined in order."""
