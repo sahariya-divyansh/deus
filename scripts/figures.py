@@ -24,40 +24,40 @@ RESULTS, ASSETS = Path("results"), Path("assets")
 
 
 def tradeoff() -> None:
-    """Error against realism, with the number of averaged worlds as the knob between them."""
+    """Error against blur, with the number of averaged worlds as the knob between them."""
     fig, axes = plt.subplots(1, 2, figsize=(11.4, 4.5), sharex=True, sharey=True)
     counts = [1, 2, 4, 8, 16, 32]
     for ax, back in zip(axes, (6, 10), strict=True):
         data = json.loads((RESULTS / f"summary-{back}.json").read_text())
-        error, look = data["distortion"], data["patch_distance"]
+        error, blur = data["distortion"], data["blur"]
         groups = (
             ("Lyndon, average of N worlds", ps.ORANGE, [f"average_of_{n}" for n in counts]),
             ("Forest", ps.BLUE, ["forest"]),
         )
         for label, colour, names in groups:
             x = np.array([error[n]["mean"] for n in names])
-            y = np.array([1000 * look[n]["mean"] for n in names])
+            y = np.array([blur[n]["mean"] for n in names])
             ax.plot(x, y, color=colour, marker="o", label=label, zorder=3)
             for i in {0, len(names) - 1}:
                 name = names[i]
                 across = [[x[i] - error[name]["low"]], [error[name]["high"] - x[i]]]
-                up = [[y[i] - 1000 * look[name]["low"]], [1000 * look[name]["high"] - y[i]]]
+                up = [[y[i] - blur[name]["low"]], [blur[name]["high"] - y[i]]]
                 ax.errorbar(x[i], y[i], xerr=across, yerr=up, color=colour, elinewidth=1.3)
             if len(names) > 1:
-                for i, text, shift in ((0, "one world", (8, -14)), (-1, "32", (-4, 9))):
+                for i, text, shift in ((0, "one world", (4, -16)), (-1, "32 worlds", (0, 11))):
                     ax.annotate(
                         text,
                         (x[i], y[i]),
                         xytext=shift,
                         textcoords="offset points",
                         color=ps.INK,
-                        ha="left" if shift[0] > 0 else "right",
+                        ha="center",
                     )
-        ps.reference_line(ax, 1000 * look["truth"]["mean"], "real pictures")
+        ps.reference_line(ax, 1.0, "as sharp as the truth")
         ax.set_title(f"Looking back {back} time units")
         ax.set_xlabel("error against what happened (share of variance)")
-    axes[0].set(xlim=(0, None), ylim=(0, None))
-    axes[0].set_ylabel("patch distance from real pictures (x 1000)")
+    axes[0].set(xlim=(0, None), ylim=(0.8, None))
+    axes[0].set_ylabel("grey pixels, relative to the true picture")
     axes[0].legend(loc="upper left")
     fig.tight_layout(w_pad=2.5)
     ps.save(fig, ASSETS / "tradeoff.png", dpi=150)

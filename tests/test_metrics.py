@@ -4,7 +4,7 @@ import pytest
 import torch
 from torch.nn import functional as F
 
-from deus.metrics import Realism, covered, distortion, ranks
+from deus.metrics import Realism, covered, distortion, greyness, ranks
 from deus.pictures import batch
 
 
@@ -19,6 +19,15 @@ def test_realism_sees_blur_but_not_identity() -> None:
     judge = Realism(second)
     assert judge.distance(second) == 0
     assert judge.distance(blurred) > 3 * judge.distance(first)
+
+
+def test_greyness_is_zero_without_edges_and_grows_with_blur() -> None:
+    halves = torch.zeros(1, 48, 48)
+    halves[:, 24:] = 1
+    assert float(greyness(halves)) == 0
+    pictures = batch(8, 3)[0]
+    blurred = F.avg_pool2d(pictures[:, None], 3, stride=1, padding=1)[:, 0]
+    assert torch.all(greyness(blurred) > 1.2 * greyness(pictures))
 
 
 @pytest.mark.parametrize(("tails", "nominal"), [(1, 0.9), (2, 0.8), (5, 0.5)])

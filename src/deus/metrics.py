@@ -17,6 +17,16 @@ def distortion(estimates: Tensor, truth: Tensor, variance: float) -> Tensor:
     return (estimates - truth).pow(2).mean(dim=(-2, -1)) / variance
 
 
+def greyness(pictures: Tensor) -> Tensor:
+    """How much of each picture is neither dye nor clear water, on a scale where half dye is one.
+
+    Real pictures are grey only along their edges. Compared with the true picture of the same world,
+    this measures blur, and pairing removes most of the scatter between worlds.
+    """
+    dye = pictures.clamp(0, 1)
+    return (4 * dye * (1 - dye)).mean(dim=(-2, -1))
+
+
 def _patches(pictures: Tensor) -> Tensor:
     """Every other PATCH x PATCH window, except those that are blank in effect."""
     windows = F.unfold(pictures[:, None], PATCH, stride=2).transpose(1, 2).reshape(-1, PATCH**2)

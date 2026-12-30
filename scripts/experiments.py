@@ -24,7 +24,7 @@ from deus.forest import GaussianPosterior, GaussianPrior
 from deus.history import LinearHistory
 from deus.horizon import SpectrumObserver, blur_tensors, cutoff, shells
 from deus.lyndon import Schedule, draw_worlds
-from deus.metrics import Realism, covered, distortion, ranks
+from deus.metrics import Realism, covered, distortion, greyness, ranks
 from deus.mixture import MixturePrior
 from deus.pictures import CANVAS, NAMES, TRAINING_STREAM, batch
 from deus.prior import load_prior
@@ -236,14 +236,17 @@ def run_summary(back: float) -> None:
     variance = float(prior.factor.pow(2).sum()) / CANVAS**2
     stacks: dict[str, list[Tensor]] = {}
     curves: dict[int, list[float]] = {n: [] for n in AVERAGED}
+    blur: dict[str, list[float]] = {"forest": [], **{f"average_of_{n}": [] for n in AVERAGED}}
     for row in rows:
         saved = np.load(BUILD / f"worlds-{back:g}" / f"{row['flow']}-{row['index']}.npz")
         truth, forest = (torch.as_tensor(saved[k]).float() for k in ("truth", "forest"))
         drawn = torch.as_tensor(saved["worlds"]).float()
         stacks.setdefault("truth", []).append(truth)
         stacks.setdefault("forest", []).append(forest)
+        blur["forest"].append(float(greyness(forest) / greyness(truth)))
         for n in AVERAGED:
             groups = drawn.reshape(-1, n, CANVAS, CANVAS).mean(1)
+            blur[f"average_of_{n}"].append(float(greyness(groups).mean() / greyness(truth)))
             curves[n].append(float(distortion(groups, truth, variance).mean()))
             stacks.setdefault(f"average_of_{n}", []).append(groups[0])
     judge_look = Realism(batch(2000, REFERENCE_SEED)[0])
@@ -280,6 +283,10 @@ def run_summary(back: float) -> None:
             "forest": interval([r["forest"] for r in rows]),
             **{f"average_of_{n}": interval(v) for n, v in curves.items()},
         },
+        "blur": {name: interval(values) for name, values in blur.items()},
+        "blur_cost_of_averaging": interval(
+            np.subtract(blur[f"average_of_{POPULATION}"], blur["average_of_1"]).tolist()
+        ),
         "patch_distance": realism,
         "coverage": {
             f"{what}_{band}": interval([r[f"{what}_{band}"] for r in rows])
@@ -299,7 +306,8 @@ def run_summary(back: float) -> None:
     for name, value in report["distortion"].items():
         look = 1000 * realism[name]["mean"]
         band = f"[{value['low']:.3f}, {value['high']:.3f}]"
-        print(f"{name:14s} error {value['mean']:.3f} {band}  patch distance {look:.1f}")
+        grey = report["blur"][name]["mean"]
+        print(f"{name:14s} error {value['mean']:.3f} {band}  blur {grey:.2f}  patches {look:.1f}")
     print(f"real pictures  patch distance {1000 * realism['truth']['mean']:.1f}")
     print({k: round(v["mean"], 3) for k, v in report["coverage"].items()})
 
