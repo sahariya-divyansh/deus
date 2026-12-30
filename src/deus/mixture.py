@@ -14,45 +14,46 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor
 
-from deus.lyndon import LinearHistory
+from deus.history import LinearHistory
 from deus.pictures import CANVAS
 
 
 class MixturePosterior:
-    """The exact answer, worked out in the singular basis of the history."""
+    """The exact answer: again a mixture, with known weights, means and covariances."""
 
     def __init__(self, prior: MixturePrior, history: LinearHistory, frame: Tensor) -> None:
-        basis, power = history.basis.double(), history.power.double()
-        data, noise2 = history.data(frame).double(), history.noise**2
-        self._basis = basis
+        power, noise2 = history.power.double(), history.noise**2
+        data = history.data(frame).double()
+        self._basis = history.basis.double()
+        self._means = prior.means
+        self._factors = prior.bases * prior.spread.sqrt()[:, None]
         # Given its place in the deformation space, a component is isotropic. Its slack passes
-        # through the history as extra noise, and that sum is diagonal in this basis.
+        # through the history as extra noise, and that sum is diagonal in the singular basis.
+        self._slack = prior.slack
         self._pull = 1 / (1 / prior.slack + power / noise2)
         self._data = data / noise2
-        self._slack = prior.slack
         inflated = prior.slack * power + noise2
         stiffness, target = power / inflated, data / inflated
-        self._means = prior.means @ basis
-        self._factors = torch.einsum(
-            "kdr,de->ker", prior.bases * prior.spread.sqrt()[:, None], basis
-        )
-        push = target - stiffness * self._means
-        slope = torch.einsum("ker,ke->kr", self._factors, push)
-        curve = torch.einsum("ker,e,kes->krs", self._factors, stiffness, self._factors)
+        means = self._means @ self._basis
+        factors = torch.einsum("kdr,de->ker", self._factors, self._basis)
+        slope = torch.einsum("ker,ke->kr", factors, target - stiffness * means)
+        curve = torch.einsum("ker,e,kes->krs", factors, stiffness, factors)
         self._chol = torch.linalg.cholesky(curve + torch.eye(curve.shape[-1], dtype=torch.float64))
         self._centre = torch.cholesky_solve(slope[..., None], self._chol)[..., 0]
-        evidence = (target * self._means - stiffness * self._means**2 / 2).sum(-1)
+        evidence = (target * means - stiffness * means**2 / 2).sum(-1)
         evidence = evidence + (slope * self._centre).sum(-1) / 2
         evidence = evidence - self._chol.diagonal(dim1=-2, dim2=-1).log().sum(-1)
         self.weights = torch.softmax(evidence, dim=0)
 
     def _settle(self, where: Tensor) -> Tensor:
-        return self._pull * (where / self._slack + self._data)
+        """Let the slack of flat pictures take up what the data still ask for."""
+        along = where @ self._basis
+        return where + (self._pull * (along / self._slack + self._data) - along) @ self._basis.T
 
     def mean(self) -> Tensor:
         """Posterior mean picture."""
-        where = self._means + torch.einsum("ker,kr->ke", self._factors, self._centre)
-        return (self.weights @ self._settle(where) @ self._basis.T).reshape(CANVAS, CANVAS).float()
+        where = self._means + torch.einsum("kdr,kr->kd", self._factors, self._centre)
+        return (self.weights @ self._settle(where)).reshape(CANVAS, CANVAS).float()
 
     def sample(self, count: int, generator: torch.Generator) -> tuple[Tensor, Tensor]:
         """Exact draws and the component each one came from."""
@@ -61,11 +62,14 @@ class MixturePosterior:
         inner = torch.randn(count, rank, 1, generator=generator, dtype=torch.float64)
         inner = torch.linalg.solve_triangular(self._chol[which].mT, inner, upper=True)[..., 0]
         where = self._means[which] + torch.einsum(
-            "ber,br->be", self._factors[which], self._centre[which] + inner
+            "bdr,br->bd", self._factors[which], self._centre[which] + inner
         )
-        outer = torch.randn(count, size, generator=generator, dtype=torch.float64)
-        flat = (self._settle(where) + self._pull.sqrt() * outer) @ self._basis.T
-        return flat.reshape(count, CANVAS, CANVAS).float(), which
+        rough = math.sqrt(self._slack) * torch.randn(
+            count, size, generator=generator, dtype=torch.float64
+        )
+        smoother = (self._pull / self._slack).sqrt() - 1
+        rough = rough + (rough @ self._basis * smoother) @ self._basis.T
+        return (self._settle(where) + rough).reshape(count, CANVAS, CANVAS).float(), which
 
 
 @dataclass(frozen=True)

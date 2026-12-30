@@ -6,7 +6,8 @@ import pytest
 import torch
 from torch import Tensor
 
-from deus.lyndon import LinearHistory, Schedule, draw_worlds
+from deus.history import LinearHistory
+from deus.lyndon import Schedule, blurred, draw_worlds
 from deus.mixture import MixturePrior
 from deus.pictures import CANVAS, batch
 
@@ -20,7 +21,11 @@ def history() -> LinearHistory:
     generator = torch.Generator().manual_seed(0)
     left = torch.linalg.qr(torch.randn(SIZE, SIZE, generator=generator)).Q
     right = torch.linalg.qr(torch.randn(SIZE, SIZE, generator=generator)).Q
-    return LinearHistory((left * torch.logspace(0, -4, SIZE)) @ right.T, NOISE)
+    frames = ((left * torch.logspace(0, -4, SIZE)) @ right.T).T
+    pixels = torch.eye(SIZE)
+    return LinearHistory(
+        pixels.reshape(-1, CANVAS, CANVAS), frames.reshape(-1, CANVAS, CANVAS), NOISE
+    )
 
 
 def test_no_bias_from_the_noisy_copy(history: LinearHistory) -> None:
@@ -75,10 +80,10 @@ def test_draws_are_as_varied_as_the_exact_posterior(history: LinearHistory) -> N
     prior = MixturePrior.fit(*batch(400, 8), rank=15, slack=1e-5)
     ours = theirs = 0.0
     for picture in prior.sample(2, generator)[0]:
-        mixed = history._back.T @ (picture.flatten() @ history.basis)
-        noise = NOISE * torch.randn(CANVAS, CANVAS, generator=generator)
-        exact = prior.posterior(history, mixed.reshape(CANVAS, CANVAS) + noise)
-        worlds = draw_worlds(history, mixed.reshape(CANVAS, CANVAS) + noise, 24, prior, generator)
+        frame = history.frames(picture[None])[0]
+        frame = frame + NOISE * torch.randn(CANVAS, CANVAS, generator=generator)
+        exact = prior.posterior(history, frame)
+        worlds = draw_worlds(history, frame, 24, prior, generator)
         ours += float((worlds - exact.mean()).pow(2).mean())
         theirs += float((exact.sample(200, generator)[0] - exact.mean()).pow(2).mean())
     assert 0.8 < ours / theirs < 1.2
@@ -88,5 +93,5 @@ def test_schedule_ends_where_the_data_are_unblurred(history: LinearHistory) -> N
     levels = Schedule(start=4.0, sweeps=5).levels(NOISE)
     assert len(levels) == 6
     assert sorted(levels, reverse=True) == levels
-    assert torch.all(history._blurred(levels[-1]) <= NOISE**2 * (1 + 1e-6))
-    assert torch.any(history._blurred(levels[-2]) > NOISE**2 * 1.01)
+    assert torch.all(blurred(history, levels[-1]) <= NOISE**2 * (1 + 1e-6))
+    assert torch.any(blurred(history, levels[-2]) > NOISE**2 * 1.01)

@@ -21,8 +21,9 @@ from torch import Tensor
 from deus.exact import axes, taylor_green, whirl
 from deus.fluid import BOX, Film, Grid, carry, resample, stir
 from deus.forest import GaussianPosterior, GaussianPrior
+from deus.history import LinearHistory
 from deus.horizon import SpectrumObserver, blur_tensors, cutoff, shells
-from deus.lyndon import LinearHistory, Schedule, draw_worlds
+from deus.lyndon import Schedule, draw_worlds
 from deus.metrics import Realism, covered, distortion, ranks
 from deus.mixture import MixturePrior
 from deus.pictures import CANVAS, NAMES, batch
@@ -34,7 +35,6 @@ from deus.world import (
     aged,
     make_stirring,
     make_worlds,
-    propagator,
 )
 
 BUILD, RESULTS = Path("build"), Path("results")
@@ -64,14 +64,17 @@ def reader() -> MixturePrior:
     return MixturePrior(**torch.load(path, weights_only=True))
 
 
-def history_matrix(flow: int, stirring: Stirring) -> Tensor:
+def record(flow: int, stirring: Stirring) -> LinearHistory:
+    """The history of a flow, from build/ if it was written down before."""
     physics = stirring.physics
-    path = BUILD / f"matrix-{flow}-{physics.duration:g}-{physics.diffusivity:g}.pt"
+    path = BUILD / f"history-{flow}-{physics.duration:g}-{physics.diffusivity:g}.pt"
     if not path.exists():
         BUILD.mkdir(exist_ok=True)
-        torch.save(propagator(stirring.film, physics.diffusivity), path)
-    matrix: Tensor = torch.load(path, weights_only=True)
-    return matrix
+        fresh = LinearHistory.record(stirring.film, physics.diffusivity, physics.noise)
+        torch.save(vars(fresh), path)
+    history = LinearHistory.__new__(LinearHistory)
+    vars(history).update(torch.load(path, weights_only=True))
+    return history
 
 
 def blocks(pictures: Tensor) -> Tensor:
@@ -121,19 +124,18 @@ def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
         if all((flow, i) in done for i in range(PER_FLOW)):
             continue
         stirring = make_stirring(flow, physics)
-        matrix = history_matrix(flow, stirring)
+        history = record(flow, stirring)
         kinds = [NAMES[(flow * PER_FLOW + i) % len(NAMES)] for i in range(PER_FLOW)]
         worlds = make_worlds(kinds, 1000 + flow, stirring)
         frames = torch.stack([w.frame for w in worlds])
-        mismatch = torch.stack([w.truth for w in worlds]).flatten(1) @ matrix.T
-        mismatch = mismatch - torch.stack([w.final for w in worlds]).flatten(1)
-        seen = matrix @ prior.pictures().flatten(1).T
+        mismatch = history.frames(torch.stack([w.truth for w in worlds]))
+        mismatch = mismatch - torch.stack([w.final for w in worlds])
+        seen = history.frames(prior.pictures()).flatten(1).T
         forest = GaussianPosterior(prior, seen, physics.noise).mean(frames)
         undone = carry(
             resample(frames, MACHINE_GRID), stirring.film.reversed(), -physics.diffusivity
         )
         naive = resample(undone, CANVAS)
-        history = LinearHistory(matrix, physics.noise)
         for i, world in enumerate(worlds):
             if (flow, i) in done:
                 continue
@@ -185,7 +187,7 @@ def run_horizon(flows: Sequence[int], diffusivities: Sequence[float], back: floa
         rows = map(json.loads, log.read_text().splitlines())
         done = {(r["flow"], r["diffusivity"]) for r in rows}
     prior = GaussianPrior.shipped()
-    observer = SpectrumObserver.of(prior)
+    observer = SpectrumObserver.of_prior(prior)
     before = shells(prior.pictures()[1:])
     for flow in flows:
         stirring = make_stirring(flow, Physics(duration=back))
@@ -370,7 +372,7 @@ def run_spectral(flows: Sequence[int], back: float) -> None:
     done = set()
     if log.exists():
         done = {json.loads(line)["flow"] for line in log.read_text().splitlines()}
-    observer, physics = SpectrumObserver.of(GaussianPrior.shipped()), Physics(duration=back)
+    observer, physics = SpectrumObserver.of_prior(GaussianPrior.shipped()), Physics(duration=back)
     prior = observer.prior()
     before = shells(prior.pictures()[1:])
     for flow in flows:
@@ -408,13 +410,12 @@ def run_sampler(flows: Sequence[int], back: float) -> None:
     for flow in flows:
         if all((flow, i, back) in done for i in range(PER_FLOW)):
             continue
-        history = LinearHistory(history_matrix(flow, make_stirring(flow, physics)), physics.noise)
+        history = record(flow, make_stirring(flow, physics))
         generator = torch.Generator().manual_seed(300_000 + flow)
         pictures = prior.sample(PER_FLOW, generator)[0]
         for i, truth in enumerate(pictures):
-            clean = history._back.T @ (truth.flatten() @ history.basis)
             noise = physics.noise * torch.randn(CANVAS, CANVAS, generator=generator)
-            frame = clean.reshape(CANVAS, CANVAS) + noise
+            frame = history.frames(truth[None])[0] + noise
             exact = prior.posterior(history, frame)
             ideal, _ = exact.sample(400, generator)
             row = {

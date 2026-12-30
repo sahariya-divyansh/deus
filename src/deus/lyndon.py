@@ -34,6 +34,7 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor
 
+from deus.history import LinearHistory
 from deus.pictures import CANVAS
 from deus.prior import Denoiser
 
@@ -98,42 +99,29 @@ SLACK = 1.25
 """Blurred directions get a quarter more noise than they need, so that z keeps some freedom."""
 
 
-class LinearHistory:
-    """A propagator in its singular basis, which turns the z step into arithmetic."""
+def blurred(history: LinearHistory, rho: float) -> Tensor:
+    """Effective noise variance of each singular direction at level rho."""
+    return (SLACK * rho**2 * history.power).clamp(min=history.noise**2)
 
-    def __init__(self, matrix: Tensor, noise: float) -> None:
-        wide = matrix.double()
-        values, vectors = torch.linalg.eigh(wide.T @ wide)
-        self.noise = noise
-        self.basis = vectors.float()
-        self.power = values.clamp(0, 1).float()
-        """Squared singular values. Rounding can push them past one; physics cannot."""
-        self._back = (vectors.T @ wide.T).float()
 
-    def data(self, frame: Tensor) -> Tensor:
-        """The frame seen through A^T, in the singular basis."""
-        return self._back @ frame.reshape(-1)
+def _noisy_copy(
+    history: LinearHistory, x: Tensor, data: Tensor, rho: float, generator: torch.Generator
+) -> Tensor:
+    """Draw z | x, y at level rho, for flat pictures."""
+    total = blurred(history, rho)
+    pull = rho**2 * (data - history.power * (x @ history.basis)) / total
+    spread = rho * (1 - rho**2 * history.power / total).sqrt()
+    noise = torch.randn(x.shape, generator=generator)
+    return x + pull @ history.basis.T + history.scale(noise, spread, rho)
 
-    def _blurred(self, rho: float) -> Tensor:
-        """Effective noise variance of each data direction at level rho."""
-        return (SLACK * rho**2 * self.power).clamp(min=self.noise**2)
 
-    def noisy_copy(
-        self, pictures: Tensor, data: Tensor, rho: float, generator: torch.Generator
-    ) -> Tensor:
-        """Draw z | x, y at level rho."""
-        x = pictures.reshape(len(pictures), -1) @ self.basis
-        total = self._blurred(rho)
-        mean = x + rho**2 * (data - self.power * x) / total
-        spread = rho * (1 - rho**2 * self.power / total).clamp(min=0).sqrt()
-        z = mean + spread * torch.randn(x.shape, generator=generator)
-        return (z @ self.basis.T).reshape(-1, CANVAS, CANVAS)
-
-    def evidence_gain(self, pictures: Tensor, data: Tensor, rho: float, lower: float) -> Tensor:
-        """Log likelihood ratio of each picture between level ``lower`` and level ``rho``."""
-        x = pictures.reshape(len(pictures), -1) @ self.basis
-        sharpening = 1 / self._blurred(lower) - 1 / self._blurred(rho)
-        return (data * x - self.power * x**2 / 2) @ sharpening
+def _evidence_gain(
+    history: LinearHistory, x: Tensor, data: Tensor, rho: float, lower: float
+) -> Tensor:
+    """Log likelihood ratio of flat pictures between level ``lower`` and level ``rho``."""
+    along = x @ history.basis
+    sharpening = 1 / blurred(history, lower) - 1 / blurred(history, rho)
+    return (data * along - history.power * along**2 / 2) @ sharpening
 
 
 def _survivors(weights: Tensor, generator: torch.Generator) -> Tensor:
@@ -147,13 +135,13 @@ def _survivors(weights: Tensor, generator: torch.Generator) -> Tensor:
 def _roam(
     history: LinearHistory,
     data: Tensor,
-    noisy: Tensor,
+    z: Tensor,
     rho: float,
     denoiser: Denoiser,
     steps: int,
     generator: torch.Generator,
 ) -> Tensor:
-    """Underdamped Langevin dynamics on the marginal of z at level rho.
+    """Underdamped Langevin dynamics on the marginal of z at level rho, for flat pictures.
 
     Its log density is log p_rho(z) plus a Gaussian in the data that z leaves unexplained, and the
     gradient of log p_rho is (denoiser(z) - z) / rho^2. Rescaling each singular direction by its
@@ -162,19 +150,20 @@ def _roam(
     looser than rho, which is what the unseen parts of a picture are.
     """
     step, friction = 1.0, 0.15
-    rest = history._blurred(rho) - rho**2 * history.power
-    scale = (1 / rho**2 + history.power / rest).sqrt()
-    level = torch.full((len(noisy),), rho)
+    rest = blurred(history, rho) - rho**2 * history.power
+    stiff = (1 / rho**2 + history.power / rest).sqrt()
+    level = torch.full((len(z),), rho)
 
     def pictures(q: Tensor) -> Tensor:
-        return (q / scale @ history.basis.T).reshape(-1, CANVAS, CANVAS)
+        return history.scale(q, 1 / stiff, rho)
 
     def force(q: Tensor) -> Tensor:
         z = pictures(q)
-        prior = (denoiser(z, level) - z).flatten(1) @ history.basis / rho**2
-        return (prior + (data - history.power * q / scale) / rest) / scale
+        clean = denoiser(z.reshape(-1, CANVAS, CANVAS), level).flatten(1)
+        push = (data - history.power * (z @ history.basis)) / rest
+        return pictures((clean - z) / rho**2 + push @ history.basis.T)
 
-    q = noisy.flatten(1) @ history.basis * scale
+    q = history.scale(z, stiff, 1 / rho)
     v = torch.randn(q.shape, generator=generator)
     keep = math.exp(-friction * step)
     pull = force(q)
@@ -204,17 +193,17 @@ def draw_worlds(
     levels = schedule.levels(history.noise)
     denoise = ReverseDiffusion(denoiser)
     data = history.data(frame)
-    x = torch.zeros(count, CANVAS, CANVAS)
+    x = torch.zeros(count, CANVAS * CANVAS)
     log_weights = torch.zeros(count)
     for rho, lower in itertools.pairwise([*levels, levels[-1]]):
-        z = history.noisy_copy(x, data, rho, generator)
+        z = _noisy_copy(history, x, data, rho, generator)
         if schedule.roam and rho < schedule.roam_below:
             z = _roam(history, data, z, rho, denoiser, schedule.roam, generator)
-        x = denoise(z, rho, generator)
+        x = denoise(z.reshape(-1, CANVAS, CANVAS), rho, generator).flatten(1)
         if schedule.resample and lower < rho:
-            log_weights = log_weights + history.evidence_gain(x, data, rho, lower)
+            log_weights = log_weights + _evidence_gain(history, x, data, rho, lower)
             weights = torch.softmax(log_weights, dim=0)
             if 1 / weights.pow(2).sum() < count / 2 or lower == levels[-1]:
                 x = x[_survivors(weights, generator)]
                 log_weights = torch.zeros(count)
-    return x
+    return x.reshape(count, CANVAS, CANVAS)

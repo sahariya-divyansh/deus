@@ -113,14 +113,3 @@ def aged(pictures: Tensor, film: Film, diffusivity: float, every: int, chunk: in
             torch.stack([resample(x, CANVAS) for j, x in enumerate(run, 1) if not j % every])
         )
     return torch.cat(seen, dim=1)
-
-
-def propagator(film: Film, diffusivity: float, chunk: int = 12) -> Tensor:
-    """The whole history as one matrix: canvas pixels in, sensor pixels out.
-
-    Dye in a known flow is linear, so running the solver once per canvas pixel says everything there
-    is to say about it. The canvas is small enough for that to beat iterating with the adjoint.
-    """
-    size = CANVAS * CANVAS
-    basis = torch.eye(size).reshape(size, CANVAS, CANVAS)
-    return aged(basis, film, diffusivity, film.steps, chunk)[0].flatten(1).T.contiguous()

@@ -23,7 +23,21 @@ def test_watch_and_worlds_write_what_they_say(
 ) -> None:
     monkeypatch.setattr(machines, "POPULATION", 2)
     page = tmp_path / "many.png"
-    main(["worlds", "--world", "mouse", "--back", "0.3", "--samples", "2", "--out", str(page)])
+    main(
+        [
+            "worlds",
+            "--world",
+            "mouse",
+            "--back",
+            "0.5",
+            "--diffusivity",
+            "0.1",
+            "--samples",
+            "2",
+            "--out",
+            str(page),
+        ]
+    )
     printed = capsys.readouterr().out
     assert "Forest, one past" in printed
     assert Image.open(page).width > 900

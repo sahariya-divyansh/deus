@@ -85,7 +85,7 @@ def horizon(args: argparse.Namespace) -> None:
     physics = _physics(args)
     stirring = make_stirring(args.seed, physics)
     prior = GaussianPrior.shipped()
-    observer = SpectrumObserver.of(prior)
+    observer = SpectrumObserver.of_prior(prior)
     film = stirring.film
     every = max(1, film.steps // 10)
     blur = blur_tensors(film)[every - 1 :: every]

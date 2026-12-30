@@ -10,7 +10,8 @@ from torch import Tensor
 
 from deus.fluid import carry, resample
 from deus.forest import GaussianPosterior, GaussianPrior
-from deus.lyndon import LinearHistory, draw_worlds
+from deus.history import LinearHistory
+from deus.lyndon import draw_worlds
 from deus.pictures import CANVAS
 from deus.prior import load_prior
 from deus.world import (
@@ -20,7 +21,6 @@ from deus.world import (
     World,
     make_stirring,
     make_worlds,
-    propagator,
 )
 
 POPULATION = 24
@@ -67,14 +67,14 @@ def look_back(
     stirring = make_stirring(seed, physics)
     world = make_worlds([name], 1000 + seed, stirring)[0]
     say("writing the stirring down as a matrix")
-    matrix = propagator(stirring.film, physics.diffusivity)
+    history = LinearHistory.record(stirring.film, physics.diffusivity, physics.noise)
     prior = GaussianPrior.shipped()
-    seen = matrix @ prior.pictures().flatten(1).T
+    seen = history.frames(prior.pictures()).flatten(1).T
     forest = GaussianPosterior(prior, seen, physics.noise).mean(world.frame[None])[0]
     count = max(samples, POPULATION)
     say(f"asking Lyndon for {count} worlds")
     worlds = draw_worlds(
-        LinearHistory(matrix, physics.noise),
+        history,
         world.frame,
         count,
         load_prior(),

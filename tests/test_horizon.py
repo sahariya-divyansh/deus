@@ -51,7 +51,7 @@ def test_nobody_sees_past_the_bound_who_knows_only_the_spectrum() -> None:
     """Dense linear algebra for that observer, against a bound that comes from trajectories."""
     physics = Physics(duration=0.5, diffusivity=0.08)
     film = make_stirring(2, physics).film
-    observer = SpectrumObserver.of(GaussianPrior.shipped())
+    observer = SpectrumObserver.of_prior(GaussianPrior.shipped())
     prior = observer.prior()
     seen = aged(prior.pictures(), film, physics.diffusivity, film.steps)[0].flatten(1).T
     doubt = GaussianPosterior(prior, seen, physics.noise).doubt()

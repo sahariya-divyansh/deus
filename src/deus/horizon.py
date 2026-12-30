@@ -113,7 +113,13 @@ class SpectrumObserver:
     """Expected power per mode in each shell, in units where sensor noise has noise**2 per mode."""
 
     @classmethod
-    def of(cls, prior: GaussianPrior) -> SpectrumObserver:
+    def of(cls, pictures: Tensor) -> SpectrumObserver:
+        """Measure the spectrum of a stack of pictures."""
+        return cls(shells(pictures - pictures.mean(0)) / len(pictures) / modes_per_shell())
+
+    @classmethod
+    def of_prior(cls, prior: GaussianPrior) -> SpectrumObserver:
+        """The spectrum implied by a Gaussian prior."""
         return cls(shells(prior.pictures()[1:]) / modes_per_shell())
 
     def prior(self) -> GaussianPrior:
@@ -124,6 +130,19 @@ class SpectrumObserver:
         coloured = grid.inverse(grid.forward(noise) * self.power[shell].sqrt())
         return GaussianPrior(torch.zeros(CANVAS * CANVAS), coloured.flatten(1).T)
 
+    def _left(self, blur: Tensor, diffusivity: float) -> Tensor:
+        """Average power per mode that reaches the last frame, by shell of the picture."""
+        angles = torch.arange(16) * math.pi / 16
+        across = torch.stack((angles.cos(), angles.sin()), dim=-1)
+        strain = torch.einsum("di,pij,dj->pd", across, blur.float(), across)
+        k = torch.arange(len(self.power), dtype=torch.float32)
+        faded = torch.exp(-2 * diffusivity * k[:, None, None] ** 2 * strain)
+        return self.power * faded.mean(dim=(1, 2))
+
+    def energy_left(self, blur: Tensor, diffusivity: float) -> Tensor:
+        """What each whole shell of a typical picture still adds to the last frame."""
+        return self._left(blur, diffusivity) * modes_per_shell()
+
     def bound(self, blur: Tensor, diffusivity: float, noise: float) -> Tensor:
         """The most this observer can recover of each shell, from the blur tensors M(a) alone.
 
@@ -132,12 +151,7 @@ class SpectrumObserver:
         That entry is 1 / power + (what is left of the ripple) / noise^2, so a ripple is lost once
         its remains are weaker than the noise.
         """
-        angles = torch.arange(16) * math.pi / 16
-        across = torch.stack((angles.cos(), angles.sin()), dim=-1)
-        strain = torch.einsum("di,pij,dj->pd", across, blur.float(), across)
-        k = torch.arange(len(self.power), dtype=torch.float32)
-        faded = torch.exp(-2 * diffusivity * k[:, None, None] ** 2 * strain)
-        left = self.power * faded.mean(dim=(1, 2))
+        left = self._left(blur, diffusivity)
         return left / (left + noise**2)
 
 
