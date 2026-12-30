@@ -26,7 +26,7 @@ from deus.horizon import SpectrumObserver, blur_tensors, cutoff, shells
 from deus.lyndon import Schedule, draw_worlds
 from deus.metrics import Realism, covered, distortion, greyness, ranks
 from deus.mixture import MixturePrior
-from deus.pictures import CANVAS, NAMES, TRAINING_STREAM, batch
+from deus.pictures import CANVAS, NAMES, STRANGERS, TRAINING_STREAM, batch
 from deus.prior import load_prior
 from deus.world import (
     MACHINE_GRID,
@@ -111,9 +111,17 @@ def judge(worlds: Tensor, truth: Tensor, prior: GaussianPrior, seed: int) -> dic
     return out
 
 
-def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
+def run_worlds(
+    back: float,
+    flows: Sequence[int],
+    physics: Physics,
+    cast: Sequence[str] = NAMES,
+    title: str = "worlds",
+) -> None:
+    """Score every machine on pictures from ``cast``, a few for each stirring."""
     physics = Physics(back, physics.diffusivity, physics.viscosity, physics.noise, physics.speed)
-    log = RESULTS / f"worlds-{back:g}.jsonl"
+    log = RESULTS / f"{title}-{back:g}.jsonl"
+    per_flow = min(PER_FLOW, len(cast))
     done = set()
     if log.exists():
         done = {(r["flow"], r["index"]) for r in map(json.loads, log.read_text().splitlines())}
@@ -121,11 +129,11 @@ def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
     variance = float(prior.factor.pow(2).sum()) / CANVAS**2
     denoiser = load_prior()
     for flow in flows:
-        if all((flow, i) in done for i in range(PER_FLOW)):
+        if all((flow, i) in done for i in range(per_flow)):
             continue
         stirring = make_stirring(flow, physics)
         history = record(flow, stirring)
-        kinds = [NAMES[(flow * PER_FLOW + i) % len(NAMES)] for i in range(PER_FLOW)]
+        kinds = [cast[(flow * per_flow + i) % len(cast)] for i in range(per_flow)]
         worlds = make_worlds(kinds, 1000 + flow, stirring)
         frames = torch.stack([w.frame for w in worlds])
         mismatch = history.frames(torch.stack([w.truth for w in worlds]))
@@ -142,7 +150,8 @@ def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
             generator = torch.Generator().manual_seed(100_000 + 100 * flow + i)
             drawn = draw_worlds(history, world.frame, POPULATION, denoiser, generator)
             named = judge_kind.classify(torch.cat((drawn, forest[i : i + 1], world.truth[None])))
-            truth_kind = NAMES.index(world.name)
+            truth_kind = NAMES.index(world.name) if world.name in NAMES else -1
+            grey = greyness(torch.stack((forest[i], drawn.mean(0), world.truth)))
             row = {
                 "flow": flow,
                 "index": i,
@@ -153,13 +162,16 @@ def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
                 "one_world": float(distortion(drawn, world.truth, variance).mean()),
                 "mean_of_worlds": float(distortion(drawn.mean(0), world.truth, variance)),
                 "spread": float(distortion(drawn, drawn.mean(0), variance).mean()),
+                "forest_blur": float(grey[0] / grey[2]),
+                "one_blur": float(greyness(drawn).mean() / grey[2]),
+                "mean_blur": float(grey[1] / grey[2]),
                 "worlds_right_kind": float((named[:POPULATION] == truth_kind).float().mean()),
                 "forest_right_kind": bool(named[POPULATION] == truth_kind),
                 "truth_right_kind": bool(named[-1] == truth_kind),
                 "kinds": torch.bincount(named[:POPULATION], minlength=len(NAMES)).tolist(),
                 **judge(drawn, world.truth, prior, 200_000 + 100 * flow + i),
             }
-            arrays = BUILD / f"worlds-{back:g}"
+            arrays = BUILD / f"{title}-{back:g}"
             arrays.mkdir(parents=True, exist_ok=True)
             np.savez_compressed(
                 arrays / f"{flow}-{i}.npz",
@@ -177,6 +189,31 @@ def run_worlds(back: float, flows: Sequence[int], physics: Physics) -> None:
                 f"right {row['worlds_right_kind']:.2f} squares90 {row['squares_90']:.2f}",
                 flush=True,
             )
+
+
+def run_misfit(back: float) -> None:
+    """How well the worlds explain the last frame they were made from, for both casts.
+
+    In units of the sensor noise, and per pixel: the picture that was really drawn scores one, give
+    or take three percent.
+    """
+    physics = Physics(back)
+    found: dict[str, list[float]] = {}
+    for title in ("worlds", "strangers"):
+        for path in sorted((BUILD / f"{title}-{back:g}").glob("*.npz")):
+            history = record(flow := int(path.stem.split("-")[0]), make_stirring(flow, physics))
+            arrays = np.load(path)
+            worlds, frame = (torch.from_numpy(arrays[k]).float() for k in ("worlds", "frame"))
+            missed = history.frames(worlds) - frame
+            found.setdefault(title, []).append(float(missed.pow(2).mean()) / physics.noise**2)
+    known, strange = found["worlds"], found["strangers"]
+    out = {
+        "known": {"low": min(known), "high": max(known), "all": sorted(known)},
+        "strangers": {"low": min(strange), "high": max(strange), "all": sorted(strange)},
+        "strangers_above_every_known": sum(value > max(known) for value in strange),
+    }
+    (RESULTS / f"misfit-{back:g}.json").write_text(json.dumps(out, indent=2) + "\n")
+    print({k: v if isinstance(v, int) else (v["low"], v["high"]) for k, v in out.items()})
 
 
 def run_horizon(flows: Sequence[int], diffusivities: Sequence[float], back: float) -> None:
@@ -491,6 +528,11 @@ def main() -> None:
     worlds.add_argument("--back", type=float, default=6.0)
     worlds.add_argument("--flows", type=int, default=8)
     worlds.add_argument("--first", type=int, default=0, help="number of the first flow")
+    strangers = commands.add_parser("strangers", help="the same for pictures no prior has seen")
+    strangers.add_argument("--back", type=float, default=6.0)
+    strangers.add_argument("--flows", type=int, default=4)
+    misfit = commands.add_parser("misfit", help="do the worlds explain the last frame?")
+    misfit.add_argument("--back", type=float, default=6.0)
     horizon = commands.add_parser("horizon", help="what survives, against time and noise")
     horizon.add_argument("--back", type=float, default=10.0)
     horizon.add_argument("--flows", type=int, default=3)
@@ -511,6 +553,10 @@ def main() -> None:
     torch.set_grad_enabled(False)
     if args.command == "worlds":
         run_worlds(args.back, range(args.first, args.first + args.flows), Physics())
+    elif args.command == "strangers":
+        run_worlds(args.back, range(args.flows), Physics(), tuple(STRANGERS), "strangers")
+    elif args.command == "misfit":
+        run_misfit(args.back)
     elif args.command == "horizon":
         run_horizon(range(args.flows), DIFFUSIVITIES, args.back)
     elif args.command == "summary":
