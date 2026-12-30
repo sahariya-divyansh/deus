@@ -22,7 +22,7 @@ def test_watch_and_worlds_write_what_they_say(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(machines, "POPULATION", 2)
-    page = tmp_path / "many.png"
+    page = tmp_path / "new" / "many.png"
     main(
         [
             "worlds",
@@ -44,11 +44,14 @@ def test_watch_and_worlds_write_what_they_say(
 
 
 def test_bad_arguments_are_refused(capsys: pytest.CaptureFixture[str]) -> None:
-    for argv in (
-        ["watch", "--world", "dinosaur"],
-        ["worlds", "--samples", "1"],
-        ["horizon", "--back", "-3"],
+    for argv, complaint in (
+        (["watch", "--world", "dinosaur"], "choose from"),
+        (["worlds", "--samples", "1"], "between 2 and 200"),
+        (["horizon", "--back", "-3"], "must be positive"),
+        (["horizon", "--seed", "-1"], "must not be negative"),
+        (["horizon", "--noise", "3"], "share of full dye"),
+        (["watch", "--noise", "0.001"], "deus horizon has no such limit"),
     ):
         with pytest.raises(SystemExit):
             main(argv)
-    assert "between 2 and 200" in capsys.readouterr().err
+        assert complaint in capsys.readouterr().err

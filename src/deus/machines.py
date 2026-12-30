@@ -26,6 +26,9 @@ from deus.world import (
 POPULATION = 24
 """Fewest chains Lyndon runs, however few worlds are asked for. Resampling needs company."""
 
+QUIETEST = 0.02
+"""Least sensor noise Lyndon can handle. The network saw few pictures with less noise than this."""
+
 
 @dataclass(frozen=True)
 class Hindsight:

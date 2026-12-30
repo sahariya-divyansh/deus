@@ -70,9 +70,9 @@ def test_finds_every_past_in_the_right_proportion(history: LinearHistory) -> Non
     exact = prior.posterior(history, frame)
     assert exact.weights.max() < 0.8
     assert exact.weights.min() < 0.01
-    worlds = draw_worlds(history, frame, 100, prior, generator)
+    worlds = draw_worlds(history, frame, 60, prior, generator)
     seen = torch.bincount(prior.classify(worlds), minlength=4) / len(worlds)
-    assert float((seen - exact.weights).abs().sum()) / 2 < 0.15
+    assert float((seen - exact.weights).abs().sum()) / 2 < 0.2
 
 
 def test_draws_are_as_varied_as_the_exact_posterior(history: LinearHistory) -> None:

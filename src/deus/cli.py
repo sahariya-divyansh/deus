@@ -12,7 +12,7 @@ import torch
 
 from deus.forest import GaussianPosterior, GaussianPrior
 from deus.horizon import SpectrumObserver, blur_tensors, cutoff, shells
-from deus.machines import Hindsight, look_back
+from deus.machines import QUIETEST, Hindsight, look_back
 from deus.metrics import distortion
 from deus.pictures import CANVAS, KNOWN, STRANGERS
 from deus.render import rewind, save_gif, worlds_sheet
@@ -23,6 +23,22 @@ def _positive(text: str) -> float:
     value = float(text)
     if not value > 0:
         raise argparse.ArgumentTypeError(f"must be positive, got {text}")
+    return value
+
+
+def _share(text: str) -> float:
+    value = float(text)
+    if not 0 < value <= 1:
+        raise argparse.ArgumentTypeError(
+            f"must be a share of full dye, above 0 and up to 1: {text}"
+        )
+    return value
+
+
+def _seed(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must not be negative, got {text}")
     return value
 
 
@@ -46,6 +62,12 @@ def _physics(args: argparse.Namespace) -> Physics:
     return Physics(duration=args.back, diffusivity=args.diffusivity, noise=args.noise)
 
 
+def _destination(chosen: Path | None, default: str) -> Path:
+    path = chosen or Path(default)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def _report(sight: Hindsight) -> None:
     """Errors as a share of the variance of pictures: 0 is perfect, 1 is a blind guess."""
     variance = float(GaussianPrior.shipped().factor.pow(2).sum()) / CANVAS**2
@@ -65,7 +87,7 @@ def _report(sight: Hindsight) -> None:
 def watch(args: argparse.Namespace) -> None:
     say = _clock()
     sight = look_back(args.world, args.seed, _physics(args), 24, say)
-    out = args.out or Path(f"{args.world}.gif")
+    out = _destination(args.out, f"{args.world}.gif")
     say("running the film backwards")
     save_gif(rewind(sight), out)
     _report(sight)
@@ -75,7 +97,7 @@ def watch(args: argparse.Namespace) -> None:
 def worlds(args: argparse.Namespace) -> None:
     say = _clock()
     sight = look_back(args.world, args.seed, _physics(args), args.samples, say)
-    out = args.out or Path(f"{args.world}-worlds.png")
+    out = _destination(args.out, f"{args.world}-worlds.png")
     worlds_sheet(sight).save(out)
     _report(sight)
     print(f"wrote {out}")
@@ -113,9 +135,9 @@ def parser() -> argparse.ArgumentParser:
     commands = top.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--back", type=_positive, default=physics.duration, help="time to undo")
-    common.add_argument("--seed", type=int, default=0, help="which flow, picture and noise")
+    common.add_argument("--seed", type=_seed, default=0, help="which flow, picture and noise")
     common.add_argument("--diffusivity", type=_positive, default=physics.diffusivity)
-    common.add_argument("--noise", type=_positive, default=physics.noise, help="sensor noise")
+    common.add_argument("--noise", type=_share, default=physics.noise, help="sensor noise")
     drawn = argparse.ArgumentParser(add_help=False)
     drawn.add_argument(
         "--world",
@@ -143,10 +165,16 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
-    args = parser().parse_args(argv)
+    top = parser()
+    args = top.parse_args(argv)
     if args.threads:
         torch.set_num_threads(args.threads)
     torch.set_grad_enabled(False)
+    if args.run is not horizon and args.noise < QUIETEST:
+        top.error(
+            f"Lyndon's prior needs a sensor noise of at least {QUIETEST:g}, got {args.noise:g}; "
+            "deus horizon has no such limit"
+        )
     args.run(args)
 
 
