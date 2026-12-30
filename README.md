@@ -181,6 +181,27 @@ Not quite. The span from the lowest to the highest of 19 worlds should hold the 
 
 There are two suspects, the sampler and the prior, and the next section clears most of the charge against the sampler. That leaves the network. Look at the crosses at the top of this page: the real one has straight arms, and Lyndon's are slightly bent, all in similar ways. Twenty minutes of training taught the network what a cross is, but not quite how straight.
 
+### A picture it has never seen
+
+The priors know twelve kinds of picture. Nobody told them about keys, mice or spirals. Here are twelve worlds of those three kinds, under the same four stirrings and six units back:
+
+| | kinds it knows | kinds it has never seen |
+|---|---|---|
+| Forest, one past | 0.249 | 0.332 |
+| Lyndon, one world | 0.094 | 0.483 |
+| Lyndon, average of 32 | 0.065 | 0.451 |
+| How much the worlds differ | 0.029 | 0.032 |
+| 90% bands that hold the truth, dye in a square | 82% | 63% |
+| 90% bands that hold the truth, main directions | 75% | 36% |
+
+![Ten sharp worlds that all agree on a bent loop with a stem. What was really drawn is a key with two teeth](assets/stranger.png)
+
+*`deus worlds --world key --samples 10`, with the default seed.*
+
+Now Forest wins, in 9 worlds of 12. Lyndon's pasts are as sharp as ever and as sure of each other as ever, and they are wrong together: ten loops with a stem, and not one with a key's teeth. A mouse still comes out tolerably (0.172, against 0.189 for Forest). A spiral does not (0.967, which is as good as a blind guess). The prior supplies the sharpness, and it does so whether or not it applies.
+
+Could the machine at least notice? The last frame is there to check against. In units of the sensor noise, where the true picture scores about 1, worlds of a known kind miss the frame by 0.96 to 1.05. For the strangers it is 0.95 to 1.11, and only 4 of the 12 stand out from everything known. The other eight wrong pasts explain the water as well as the truth does. Forest's blur is at least honest about that.
+
 ### How exact is the sampler itself?
 
 Give Lyndon a prior whose posterior is known in closed form and the sampler can be graded alone. The prior here is a mixture of twelve Gaussians, one per kind of picture, each fitted to pictures of that kind; the stirring is the same as above. Over 12 worlds with 32 draws each:
@@ -259,6 +280,8 @@ python scripts/experiments.py worlds --back 10 --flows 2    # 15 minutes
 python scripts/experiments.py summary --back 6              # 3 minutes, needs the worlds
 python scripts/experiments.py summary --back 10
 python scripts/experiments.py memory                        # 4 minutes, needs the worlds
+python scripts/experiments.py strangers                     # 10 minutes
+python scripts/experiments.py misfit                        # seconds, needs both
 python scripts/experiments.py sampler --flows 2             # 5 minutes
 python scripts/figures.py                                   # charts, under a minute
 python scripts/figures.py --worlds                          # hero strip and sheet, 5 minutes
@@ -303,6 +326,7 @@ tests/          closed forms, invariants, known failure modes, the command line
 
 - **The ensemble is overconfident**, mostly because of the learned prior. The numbers are above. The disagreement map understates the doubt.
 - **The stirring is given.** The machines know the velocity at every moment exactly. An unknown stirring turns a linear problem into a nonlinear one.
+- **It does not know what it does not know.** Outside the twelve kinds of picture it was taught, Lyndon is confidently wrong and Forest is the better guide.
 - **The universe of pictures is small.** Twelve kinds of pictogram, made by a program. A prior for photographs would need a far larger network, and its mistakes would be harder to spot.
 - **Few flows.** The runs have 24 worlds over four stirrings and 12 over two. The intervals resample worlds as if they were independent, which ignores that six of them share each flow.
 - **Worlds are not strictly independent.** Those drawn in one call share a population. The reverse diffusion also stops at a noise level of 0.02, so texture finer than that is averaged away.
