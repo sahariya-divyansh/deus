@@ -156,21 +156,21 @@ Every number below comes from a script in this repository; the raw output is in 
 
 ### One past or many
 
-| | error, 6 units back | patch distance | error, 10 units back | patch distance |
+| | error, 6 units back | blur | error, 10 units back | blur |
 |---|---|---|---|---|
 | Naive reversal | 1.4 x 10^32 (median) | | 1.1 x 10^57 (median) | |
-| Forest, one past | 0.249 [0.225, 0.272] | 114 | 0.331 [0.296, 0.367] | 116 |
-| Lyndon, one world | 0.094 [0.076, 0.113] | 10 | 0.200 [0.144, 0.259] | 7 |
-| Lyndon, average of 32 | 0.065 [0.050, 0.080] | 13 | 0.141 [0.097, 0.190] | 16 |
-| Real pictures | 0 | 13 | 0 | 13 |
+| Forest, one past | 0.249 [0.225, 0.272] | 1.91 | 0.331 [0.296, 0.367] | 2.06 |
+| Lyndon, one world | 0.094 [0.076, 0.113] | 0.99 | 0.200 [0.144, 0.259] | 0.97 |
+| Lyndon, average of 32 | 0.065 [0.050, 0.080] | 1.03 | 0.141 [0.097, 0.190] | 1.07 |
+| What happened | 0 | 1 | 0 | 1 |
 
-![Error against patch distance: averaging more worlds moves left and up, Forest sits far above](assets/tradeoff.png)
+![Error against blur: averaging more worlds moves left and slightly up, Forest sits far above with twice the blur](assets/tradeoff.png)
 
-The median for the naive reversal and means for the rest, over 24 random worlds six units back and 12 worlds ten units back, with 95% bootstrap intervals. Patch distance compares 7 x 7 windows of the reconstructions with windows of 2,000 pictures no machine has seen (a sliced Wasserstein distance, times 1000). It asks whether an answer looks like a picture at all, and ignores whether it is the right one. Real pictures do not score zero because the samples are small.
+The median for the naive reversal and means for the rest, over 24 random worlds six units back and 12 worlds ten units back, with 95% bootstrap intervals. Blur counts the grey in a picture, whatever is neither dye nor clear water, relative to the true picture of the same world. A real picture is grey only along its edges, so 1 means as sharp as the truth.
 
-- **Forest loses on both counts.** The best linear answer is 3.8 times as wrong as the average of Lyndon's worlds six units back and 2.4 times as wrong ten units back, and it does not look like a picture. Knowing what pictures look like is worth more than any amount of care with the linear algebra.
-- **The argument is about N.** Average more worlds and the error falls, from 0.200 for one to 0.141 for 32 at ten units. If Forest wants the single most faithful past, the way to get it is to average many of Lyndon's. The price should be realism, and the patch distance does climb from 7 to 16, but twelve worlds are too few to be sure of it: the 95% interval for that change, resampling the same worlds for both, runs from -5 to 14.
-- **At six units there is little left to argue about.** The worlds agree so closely that even their average looks sharp.
+- **Forest loses on both counts.** The best linear answer is 3.8 times as wrong as the average of Lyndon's worlds six units back and 2.4 times as wrong ten units back, and it has twice the grey of a real picture. Knowing what pictures look like is worth more than any amount of care with the linear algebra.
+- **The argument is about N.** One world is as sharp as the truth and the least accurate of Lyndon's answers. Average more of them and the error falls, from 0.200 for one to 0.141 for 32 at ten units, while the picture gets greyer. The difference in blur between 32 worlds and one, taken world by world, is 0.044 [0.033, 0.056] at six units and 0.105 [0.072, 0.140] at ten. If Forest wants the single most faithful past, the way to get it is to average many of Lyndon's and accept the blur.
+- **A second opinion.** A sliced Wasserstein distance between 7 x 7 windows of the answers and windows of 2,000 unseen pictures (times 1000) puts Forest at 114 and 116, where a set of real pictures of the same size scores 13. It cannot tell Lyndon's answers from real pictures: averaging changes it by 9 at ten units, with an interval from -5 to 14.
 - **Lyndon is not reciting.** Suppose a machine had memorised all 76,800 training pictures and an oracle picked the one nearest to the truth. Its error would be 0.125 on average. One of Lyndon's worlds, drawn without any oracle, is 0.094 off, and beats the oracle's pick in 17 cases of 24.
 
 ### Is the ensemble honest?
@@ -284,7 +284,7 @@ src/deus/
   mixture.py    a prior whose posterior is known exactly, to check that sampler
   horizon.py    the fading law from parcel trajectories
   machines.py   one world, all three machines
-  metrics.py    distortion, patch distance, coverage
+  metrics.py    distortion, blur, patch distance, coverage
   render.py     colours, sheets and GIFs
   cli.py        the command line
 scripts/        training, experiments, figures
