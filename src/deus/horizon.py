@@ -7,8 +7,8 @@ it started, the dye only diffuses, with a tensor set by the deformation gradient
 
 A ripple exp(i k.a) in the picture therefore fades by exp(-kappa k.M(a).k), with
 M(a) = integral of F^-1 F^-T over the run. Unmixing the parcels costs nothing when the flow is
-known; the blur 2 kappa M is what is really lost. Everything here follows from trajectories alone
-and never calls the dye solver, so comparing the two is a real test.
+known; the blur 2 kappa M is what is really lost. The fading follows from trajectories alone and
+never calls the dye solver, so comparing the two is a real test.
 """
 
 from __future__ import annotations
@@ -102,34 +102,43 @@ def modes_per_shell() -> Tensor:
 
 
 @dataclass(frozen=True)
-class Outlook:
-    """What a Gaussian observer can hope to recover of each ripple in the picture."""
+class SpectrumObserver:
+    """Someone who knows the average power spectrum of pictures and nothing else about them.
+
+    To this observer ripples are independent. Real pictures are not like that: one stroke explains
+    many ripples at once, which is how Forest and Lyndon see further.
+    """
 
     power: Tensor
     """Expected power per mode in each shell, in units where sensor noise has noise**2 per mode."""
-    place: Tensor
-    """How much of the variance of pictures sits at each canvas pixel, with mean one."""
 
     @classmethod
-    def of(cls, prior: GaussianPrior) -> Outlook:
-        variance = prior.factor.pow(2).sum(1)
-        return cls(
-            shells(prior.pictures()[1:]) / modes_per_shell(), (variance / variance.mean()).float()
-        )
+    def of(cls, prior: GaussianPrior) -> SpectrumObserver:
+        return cls(shells(prior.pictures()[1:]) / modes_per_shell())
 
-    def recovered(self, blur: Tensor, diffusivity: float, noise: float) -> Tensor:
-        """Predicted share of variance recovered in each shell, from the blur tensors M(a).
+    def prior(self) -> GaussianPrior:
+        """The same knowledge as a full Gaussian prior, for checking the bound."""
+        grid = Grid(CANVAS)
+        shell = grid.k2.sqrt().round().long().clamp(max=len(self.power) - 1)
+        noise = torch.eye(CANVAS * CANVAS).reshape(-1, CANVAS, CANVAS)
+        coloured = grid.inverse(grid.forward(noise) * self.power[shell].sqrt())
+        return GaussianPrior(torch.zeros(CANVAS * CANVAS), coloured.flatten(1).T)
 
-        At every parcel this is a Wiener filter: signal power faded by the blur against noise.
+    def bound(self, blur: Tensor, diffusivity: float, noise: float) -> Tensor:
+        """The most this observer can recover of each shell, from the blur tensors M(a) alone.
+
+        In a Gaussian posterior the variance of one ripple is at least the reciprocal of its own
+        entry in the precision matrix, which is what it would be if every other ripple were known.
+        That entry is 1 / power + (what is left of the ripple) / noise^2, so a ripple is lost once
+        its remains are weaker than the noise.
         """
         angles = torch.arange(16) * math.pi / 16
         across = torch.stack((angles.cos(), angles.sin()), dim=-1)
         strain = torch.einsum("di,pij,dj->pd", across, blur.float(), across)
         k = torch.arange(len(self.power), dtype=torch.float32)
         faded = torch.exp(-2 * diffusivity * k[:, None, None] ** 2 * strain)
-        signal = self.power[:, None, None] * self.place[None, :, None] * faded
-        gain = signal / (signal + noise**2)
-        return (gain * self.place[None, :, None]).mean(dim=(1, 2))
+        left = self.power * faded.mean(dim=(1, 2))
+        return left / (left + noise**2)
 
 
 def cutoff(recovered: Tensor, level: float = 0.5) -> float:

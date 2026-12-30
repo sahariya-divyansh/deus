@@ -6,7 +6,8 @@ import pytest
 import torch
 
 from deus.fluid import BOX, Film
-from deus.horizon import blur_tensors, cutoff
+from deus.forest import GaussianPosterior, GaussianPrior
+from deus.horizon import SpectrumObserver, blur_tensors, cutoff, shells
 from deus.pictures import CANVAS
 from deus.world import Physics, aged, make_stirring
 
@@ -44,6 +45,20 @@ def test_ripples_fade_as_the_trajectories_say() -> None:
     predicted = torch.exp(-2 * physics.diffusivity * torch.einsum("wi,pij,wj->wp", k, blur, k))
     ratio = left.pow(2).mean((1, 2)) / predicted.mean(1)
     assert torch.all((ratio - 1).abs() < 0.15), ratio
+
+
+def test_nobody_sees_past_the_bound_who_knows_only_the_spectrum() -> None:
+    """Dense linear algebra for that observer, against a bound that comes from trajectories."""
+    physics = Physics(duration=0.5, diffusivity=0.08)
+    film = make_stirring(2, physics).film
+    observer = SpectrumObserver.of(GaussianPrior.shipped())
+    prior = observer.prior()
+    seen = aged(prior.pictures(), film, physics.diffusivity, film.steps)[0].flatten(1).T
+    doubt = GaussianPosterior(prior, seen, physics.noise).doubt()
+    exact = 1 - shells(doubt) / shells(prior.pictures()[1:])
+    bound = observer.bound(blur_tensors(film)[-1], physics.diffusivity, physics.noise)
+    assert torch.all(exact[1:16] < bound[1:16] + 0.02)
+    assert 0.75 * cutoff(bound) < cutoff(exact) <= cutoff(bound)
 
 
 def test_cutoff_interpolates_between_shells() -> None:

@@ -11,7 +11,7 @@ from pathlib import Path
 import torch
 
 from deus.forest import GaussianPosterior, GaussianPrior
-from deus.horizon import Outlook, blur_tensors, cutoff, shells
+from deus.horizon import SpectrumObserver, blur_tensors, cutoff, shells
 from deus.machines import Hindsight, look_back
 from deus.metrics import distortion
 from deus.pictures import CANVAS, KNOWN, STRANGERS
@@ -85,22 +85,22 @@ def horizon(args: argparse.Namespace) -> None:
     physics = _physics(args)
     stirring = make_stirring(args.seed, physics)
     prior = GaussianPrior.shipped()
-    outlook = Outlook.of(prior)
+    observer = SpectrumObserver.of(prior)
     film = stirring.film
     every = max(1, film.steps // 10)
     blur = blur_tensors(film)[every - 1 :: every]
     seen = aged(prior.pictures(), film, physics.diffusivity, every)
     before = shells(prior.pictures()[1:])
     print(f"diffusivity {physics.diffusivity:g}, sensor noise {physics.noise:g}, seed {args.seed}")
-    print("              finest visible ripple (cycles per box)     share of the")
-    print("  back        predicted            exact                 picture left")
+    print("        finest ripple half recovered (cycles per box)      share of the")
+    print("  back      spectrum alone, bound       Forest           picture recovered")
     for i, (frames, tensor) in enumerate(zip(seen, blur, strict=True), start=1):
         doubt = GaussianPosterior(prior, frames.flatten(1).T, physics.noise).doubt()
-        exact = cutoff(1 - shells(doubt) / before)
-        predicted = cutoff(outlook.recovered(tensor, physics.diffusivity, physics.noise))
+        forest = cutoff(1 - shells(doubt) / before)
+        bound = cutoff(observer.bound(tensor, physics.diffusivity, physics.noise))
         share = float(1 - shells(doubt).sum() / before.sum())
         when = i * every * film.duration / film.steps
-        print(f"  {when:4.1f}        {predicted:5.1f}                {exact:5.1f}{share:24.0%}")
+        print(f"  {when:4.1f}{bound:17.1f}{forest:21.1f}{share:23.0%}")
 
 
 def parser() -> argparse.ArgumentParser:
