@@ -1,0 +1,15 @@
+{
+ "training_pictures": 76800,
+ "nearest_training_picture": {
+  "mean": 0.12503823506024977,
+  "low": 0.1029196491969439,
+  "high": 0.1492306665478585
+ },
+ "one_world": {
+  "mean": 0.0937606676792105,
+  "low": 0.07559930609228711,
+  "high": 0.11270291894131029
+ },
+ "worlds_closer_than_any_training_picture": 17,
+ "of": 24
+}

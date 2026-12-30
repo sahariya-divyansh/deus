@@ -42,12 +42,12 @@ deus watch --world cross --back 6.0
 error against what happened (0 perfect, 1 blind guess)
   naive reversal         7.64e+31
   Forest, one past       0.209
-  Lyndon, one world      0.042
-  Lyndon, average world  0.021
+  Lyndon, one world      0.044
+  Lyndon, average world  0.026
 wrote cross.gif
 ```
 
-That takes about two minutes on one processor core, most of it spent writing the whole history of the fluid down as a matrix.
+That takes about a minute on one processor core, half of it spent writing the whole history of the fluid down as a matrix.
 
 Ask for more pasts, or for the limits of looking back at all:
 
@@ -59,8 +59,8 @@ deus worlds --world hand --samples 10
 error against what happened (0 perfect, 1 blind guess)
   naive reversal         7.63e+31
   Forest, one past       0.251
-  Lyndon, one world      0.110
-  Lyndon, average world  0.084
+  Lyndon, one world      0.111
+  Lyndon, average world  0.087
 wrote hand-worlds.png
 ```
 
@@ -102,7 +102,7 @@ The solver is pseudo-spectral on a periodic box, with fourth-order Runge-Kutta s
 
 $$y = A x + \sigma n, \qquad n \sim \mathcal N(0, I).$$
 
-The canvas has 48 x 48 pixels, so $A$ is a 2304 x 2304 matrix, and running the solver once per pixel writes it down. The data come from a different simulation: a 144 x 144 grid with half the time step, fed a picture with more detail than the canvas can hold. The machines think on a 72 x 72 grid. Inverting a simulation with itself is the classic way to fool yourself in this subject.
+Running the solver on a set of basis pictures writes $A$ down once and for all. The basis is made of plain ripples, because the fading law [below](#the-horizon) says in advance which of them never reach the sensor: of the 2,209 that fit on the 48 x 48 canvas, 665 are left to simulate at the default settings. The data come from a different simulation: a 144 x 144 grid with half the time step, fed a picture with more detail than the canvas can hold. The machines think on a 72 x 72 grid. Inverting a simulation with itself is the classic way to fool yourself in this subject.
 
 ### One operator, three uses
 
@@ -118,7 +118,7 @@ The adjoint and the disaster differ by one sign. Un-stirring is harmless, becaus
 
 ### Forest
 
-Forest assumes pictures are Gaussian with the mean and covariance that pictures really have, estimated from 8,192 of them. The posterior is then Gaussian too, and its mean solves a linear system. That mean is also the best linear estimate for pictures that are not Gaussian. There is no regularisation knob: the noise level is known and the covariance is measured.
+Forest assumes pictures are Gaussian with the mean and covariance that pictures really have, estimated from 8,192 of them. (It keeps the 400 main directions of that covariance, which hold 99.5% of the variance.) The posterior is then Gaussian too, and its mean solves a linear system. That mean is also the best linear estimate for pictures that are not Gaussian. There is no regularisation knob: the noise level is known and the covariance is measured.
 
 ### Lyndon
 
@@ -159,9 +159,9 @@ Every number below comes from a script in this repository; the raw output is in 
 | | error, 6 units back | patch distance | error, 10 units back | patch distance |
 |---|---|---|---|---|
 | Naive reversal | 1.4 x 10^32 (median) | | 1.1 x 10^57 (median) | |
-| Forest, one past | 0.249 [0.226, 0.271] | 114 | 0.332 [0.296, 0.367] | 116 |
-| Lyndon, one world | 0.095 [0.075, 0.114] | 9 | 0.201 [0.146, 0.259] | 6 |
-| Lyndon, average of 32 | 0.065 [0.050, 0.081] | 13 | 0.137 [0.094, 0.188] | 18 |
+| Forest, one past | 0.249 [0.225, 0.272] | 114 | 0.331 [0.296, 0.367] | 116 |
+| Lyndon, one world | 0.094 [0.076, 0.113] | 10 | 0.200 [0.144, 0.259] | 7 |
+| Lyndon, average of 32 | 0.065 [0.050, 0.080] | 13 | 0.141 [0.097, 0.190] | 16 |
 | Real pictures | 0 | 13 | 0 | 13 |
 
 ![Error against patch distance: averaging more worlds moves left and up, Forest sits far above](assets/tradeoff.png)
@@ -169,14 +169,15 @@ Every number below comes from a script in this repository; the raw output is in 
 The median for the naive reversal and means for the rest, over 24 random worlds six units back and 12 worlds ten units back, with 95% bootstrap intervals. Patch distance compares 7 x 7 windows of the reconstructions with windows of 2,000 pictures no machine has seen (a sliced Wasserstein distance, times 1000). It asks whether an answer looks like a picture at all, and ignores whether it is the right one. Real pictures do not score zero because the samples are small.
 
 - **Forest loses on both counts.** The best linear answer is 3.8 times as wrong as the average of Lyndon's worlds six units back and 2.4 times as wrong ten units back, and it does not look like a picture. Knowing what pictures look like is worth more than any amount of care with the linear algebra.
-- **The argument is about N.** One world is the most lifelike answer and the least accurate of Lyndon's. Average more of them and the error falls (0.201 to 0.137 at ten units) while the patch distance climbs (6 to 18). If Forest wants the single most faithful past, the way to get it is to average many of Lyndon's.
-- **At six units there is little left to argue about.** The worlds agree so closely that even their average stays sharp.
+- **The argument is about N.** Average more worlds and the error falls, from 0.200 for one to 0.141 for 32 at ten units. If Forest wants the single most faithful past, the way to get it is to average many of Lyndon's. The price should be realism, and the patch distance does climb from 7 to 16, but twelve worlds are too few to be sure of it: the 95% interval for that change, resampling the same worlds for both, runs from -5 to 14.
+- **At six units there is little left to argue about.** The worlds agree so closely that even their average looks sharp.
+- **Lyndon is not reciting.** Suppose a machine had memorised all 76,800 training pictures and an oracle picked the one nearest to the truth. Its error would be 0.125 on average. One of Lyndon's worlds, drawn without any oracle, is 0.094 off, and beats the oracle's pick in 17 cases of 24.
 
 ### Is the ensemble honest?
 
 ![How often bands that claim 50, 80 and 90 percent hold the truth: both curves run below the diagonal](assets/calibration.png)
 
-Not quite. The span from the lowest to the highest of 19 worlds should hold the truth 90% of the time. For the dye in a 4 x 4 square of the canvas it does so 81% (95% interval 79 to 84), and along the twenty main directions in which pictures differ 75% (95% interval 70 to 79). The ensemble is too sure of itself. The same fact seen from another side: a perfect sampler would make one world 1.94 times as wrong as the average of 32, and here the ratio is 1.46.
+Not quite. The span from the lowest to the highest of 19 worlds should hold the truth 90% of the time. For the dye in a 4 x 4 square of the canvas it does so 82% (95% interval 80 to 84), and along the twenty main directions in which pictures differ 75% (95% interval 70 to 80). The ensemble is too sure of itself. The same fact seen from another side: a perfect sampler would make one world 1.94 times as wrong as the average of 32, and here the ratio is 1.45.
 
 There are two suspects, the sampler and the prior, and the next section clears most of the charge against the sampler. That leaves the network. Look at the crosses at the top of this page: the real one has straight arms, and Lyndon's are slightly bent, all in similar ways. Twenty minutes of training taught the network what a cross is, but not quite how straight.
 
@@ -186,12 +187,12 @@ Give Lyndon a prior whose posterior is known in closed form and the sampler can 
 
 | Variant | Worlds of a wrong kind | Spread / exact spread | Offset of the centre / exact spread |
 |---|---|---|---|
-| Annealed Gibbs sweeps | 4% | 1.40 | 0.38 |
-| + weights and resampling | 0% | 0.54 | 0.45 |
-| + Langevin steps (what `deus` uses) | 0% | 0.90 | 0.09 |
+| Annealed Gibbs sweeps | 5% | 1.45 | 0.31 |
+| + weights and resampling | 0% | 0.41 | 0.53 |
+| + Langevin steps (what `deus` uses) | 0% | 0.91 | 0.08 |
 | 32 independent exact draws | 0% | 1.00 | 0.03 |
 
-The final sampler is close to exact and still a little too confident. In this setting the variance of the worlds is 0.81 of the squared error of their mean, where 1 would be perfect. With the learned prior on real pictures the same ratio is 0.46, so most of the overconfidence comes from what the network believes about pictures.
+The final sampler is close to exact and still a little too confident. In this setting the variance of the worlds is 0.85 of the squared error of their mean, where 1 would be perfect. With the learned prior on real pictures the same ratio is 0.45, so most of the overconfidence comes from what the network believes about pictures.
 
 ### Why time does not run backwards
 
@@ -220,7 +221,7 @@ Better sensors do pay, slowly. Six units back, Forest half recovers ripples of 6
 | The same on 24, 36, 48 and 64 points a side | 1.9 x 10^-1, 1.7 x 10^-2, 6.8 x 10^-4, 2.4 x 10^-5 |
 | $\langle Ax, y\rangle - \langle x, A^\top y\rangle$, relative, single-precision film | 6.5 x 10^-11 |
 
-Halving the step divides the error by sixteen, as fourth order should, and refining the grid makes it fall faster than any power. The two grids disagree about the last frame by 0.00025 of full dye (rms), two hundred times less than the sensor noise of 0.05, so the machines are not being tripped up by their coarser solver.
+Halving the step divides the error by sixteen, as fourth order should, and refining the grid makes it fall faster than any power. The two grids disagree about the last frame by 0.00038 of full dye (rms), two hundred times less than the sensor noise of 0.05, so the machines are not being tripped up by their coarser solver.
 
 ## Command line
 
@@ -257,6 +258,7 @@ python scripts/experiments.py worlds --back 6 --flows 4     # 20 minutes
 python scripts/experiments.py worlds --back 10 --flows 2    # 15 minutes
 python scripts/experiments.py summary --back 6              # 3 minutes, needs the worlds
 python scripts/experiments.py summary --back 10
+python scripts/experiments.py memory                        # 4 minutes, needs the worlds
 python scripts/experiments.py sampler --flows 2             # 5 minutes
 python scripts/figures.py                                   # charts, under a minute
 python scripts/figures.py --worlds                          # hero strip and sheet, 5 minutes
@@ -273,7 +275,8 @@ src/deus/
   fluid.py      Navier-Stokes, dye, and the film of velocities that links them
   exact.py      solutions in closed form, for checking the solver
   pictures.py   the pictograms and their deformations
-  world.py      data on a fine grid, the machines' matrix on a coarse one
+  world.py      pictures, stirrings and last frames, made on a finer grid
+  history.py    a whole stirring as one matrix, from the ripples that matter
   forest.py     Gaussian prior and posterior
   prior.py      the denoising network
   prior.pt      its weights (3.4 MB), and gaussian.pt, Forest's covariance (1.8 MB)
@@ -290,7 +293,7 @@ tests/          closed forms, invariants, known failure modes, the command line
 
 ## Design decisions
 
-- **A matrix instead of an adjoint loop.** The adjoint exists and is exact, but at 48 x 48 pixels it is cheaper to run the solver once per pixel than to iterate for every chain at every noise level. Larger canvases would need the adjoint and conjugate gradients.
+- **A matrix instead of an adjoint loop.** The adjoint exists and is exact, but on this canvas it is cheaper to run the solver once per visible ripple than to iterate for every chain at every noise level. Much larger canvases would need the adjoint and conjugate gradients.
 - **A denoiser instead of a conditional network.** A network trained to undo one kind of stirring would be faster and could not be trusted elsewhere. Here the network only knows pictures; the fluid enters through the matrix, so a new flow needs no training.
 - **No guidance heuristics.** Diffusion posterior sampling (Chung et al., 2023) and its relatives push samples towards the data with a tuned step size. They can make fine pictures, but nothing guarantees that their spread is that of the posterior, and the spread is the point here.
 - **Generated pictures instead of a dataset.** Test worlds, training pictures, the classifier's pictures and the reference set for the patch distance come from disjoint seeds of one generator, so the network has never seen a test picture.
