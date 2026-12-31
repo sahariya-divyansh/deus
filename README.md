@@ -64,7 +64,7 @@ error against what happened (0 perfect, 1 blind guess)
 wrote hand-worlds.png
 ```
 
-It writes a sheet like the one below, which adds `--back 10` to look further into the past. The worlds agree about the palm and the thumb, disagree about the fingers, and say so.
+It writes a sheet like the one below, which adds `--back 10` to look further into the past. The worlds agree about the palm and the thumb, disagree about the fingers, and say so. Sharp is not the same as right, though: on this hand Forest's blur is closest, with an error of 0.315 against 0.397 for one world and 0.333 for their average. That is the exception. At this distance the average of 32 worlds beat Forest in all twelve [scored worlds](#one-past-or-many), and a single world in eleven.
 
 ![Ten worlds that all fit the same mixed frame of a hand, ten time units back](assets/worlds.png)
 
